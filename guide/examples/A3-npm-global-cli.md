@@ -80,10 +80,36 @@ Record it in the tool's project doc ([04 · Structure](../04-structure.md)): *"i
 npm-global (the tool self-updates via npm); the pkg-manager copy is deliberately NOT used —
 adding it spawns a duplicate."* This one sentence prevents the whole class of recurrence.
 
+### 5. Two Node installs on one machine: each npm has its own global folder
+
+A machine often carries two Nodes: the system package manager's, and a version manager's (nvm, fnm,
+volta). **Each npm installs globals into its own folder.** A CLI installed by the system Node's npm
+lives under the system package manager's prefix. Its path *looks* like a package-manager install, but
+the package manager doesn't own it, so upgrading it there leaves this copy as it is.
+
+Once the version manager's Node comes first on `PATH`, a plain `npm install -g <tool>@latest` in a
+terminal runs the *other* npm. Either it installs a second copy in the version manager's folder (the
+duplicate above), or it updates a copy nobody runs. **Either way, the one you run stays old, with no
+error.**
+
+```sh
+realpath "$(command -v <tool>)"   # the folder it resolves into names the npm that owns it
+<that-node-prefix>/bin/npm install -g <tool>@latest   # update it with THAT npm, by full path
+```
+
+Record this next to the install decision (step 4): *"update `<tool>` with `<prefix>/bin/npm` by full
+path; a plain `npm` in a terminal is the other Node's."* A wrong method that fails silently looks
+exactly like success, so write the right one down where the next person to update it will look. Seen
+in the source fleet:
+making a terminal find the version manager's Node first (to match a second machine) quietly
+redirected every later `npm install -g` for the AI CLIs, which had been installed by the system Node's
+npm.
+
 ## Maintenance — the ownership half
 
 - **Ride the tool's own update path.** For an npm-self-updating tool, updates come via
-  `npm install -g <tool>@latest` (or its own `<tool> update`) — folded into your
+  `npm install -g <tool>@latest`, run with the npm that installed it (step 5), or via its own
+  `<tool> update`, folded into your
   [fleet-update pass](E10-fleet-update-pass.md). Don't *also* bump a pkg-manager copy; there
   shouldn't be one.
 - **Leave true self-updaters entirely alone.** Some tools ship a fully self-contained updater
@@ -98,6 +124,8 @@ adding it spawns a duplicate."* This one sentence prevents the whole class of re
   "won't update / reverts / nags."
 - **`PATH` de-duplication** (`typeset -U path PATH`) removes the "which copy runs?" ambiguity that
   makes the duplicate bite.
+- **With two Nodes, update a global CLI with the npm that installed it, by full path.** Otherwise
+  the update lands somewhere the running copy never looks.
 - The decision is **recorded once** as a tracked fact, so it doesn't recur on the next node or in
   the next session — that's the maintenance discipline, not just a fix.
 

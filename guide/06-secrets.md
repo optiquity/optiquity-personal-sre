@@ -149,20 +149,72 @@ environment, which every child process inherits and which ends up pasted into di
 
 1. **Mount the secret as a read-only file.** Bind a host file to `/run/secrets/<name>`
    (`- ./secrets/<name>:/run/secrets/<name>:ro`), or use compose's own `secrets:` section, which
-   outside Swarm mounts the same way. The application reads the file. ⚠ **Check who reads it.** A
-   bind-mounted file keeps its host owner and mode, so a `chmod 600` file is readable only by a
-   container process running as that owner — usually root. Many images start as root and then switch
-   to their own user (databases' first-start scripts, most Node apps); for those, `600` fails with a
-   permission error, and `644` (still kept out of git and out of `inspect`) is what works.
+   outside Swarm mounts the same way. The application reads the file. ⚠ **Check who can read it, with
+   a real read, not a listing.** On Linux a bind-mounted file keeps its host owner and mode, so a
+   `chmod 600` file is readable only by a container process running as that owner, usually root.
+   Many images start as root and then switch to their own user (databases' first-start scripts, most
+   Node apps). For those, `600` fails with a permission error. Give the file to the user the app runs
+   as (`chown <its uid>`, still `600`) or to its group (`640`), rather than making it world-readable
+   (standard Linux behaviour, not exercised in the source fleet). **A desktop runtime that runs
+   containers inside a VM can behave differently.** On one macOS runtime, every non-root user tested
+   inside the container (`nobody` included) could read a `600` host file. Compose's `uid` setting for
+   a secret had no effect there either: the file showed owner `0`, not the uid asked for, so check
+   whether your compose version honours it at all. A limit taken from a listing is easy to design
+   around without noticing it isn't there. In that case, world-readable `644` files had been chosen to
+   get past a limit that didn't exist. So test on yours: `docker exec -u <the app's user> <container>
+   cat /run/secrets/<name>`. A listing shows owner and mode, not whether the read succeeds. On the
+   host, keep the files in an owner-only folder (`700`), whose permissions are what protect them.
+
+   **A health check's command line shows in `inspect` too.** A database ping that passes the root
+   password with `-p` publishes it. Use a check that needs no password: `mysqladmin ping` exits 0
+   against a running server even when the login is refused.
 2. **Use the image's `*_FILE` variables where it has them** (for example, set `DB_PASSWORD_FILE` to `/run/secrets/db`).
-   Where an image reads only environment variables, record that as a known exception rather than
-   pretend.
+   Some tools take a `file:` prefix on the variable itself instead (for example, a mesh client's auth
+   key as `file:/run/secrets/authkey`). Where an image reads only environment variables, wrap its
+   start: an entrypoint that reads the files into those variables, then `exec`s the image's own
+   command. That keeps the values out of `inspect`, though not out of the process environment. If
+   you can't wrap it, record it as a known exception rather than pretend.
 3. **Know the scope.** This keeps the secret out of `inspect` output and pasted diagnostics. Whether
    it also leaves the **process environment** depends on the image: most official images implement
    `*_FILE` in their start script by reading the file and **exporting** the value before the server
    starts, so the server and its child processes still have it. Only an app that reads a file itself
    keeps it out. It is not access control: anyone who can run the container runtime's commands is
    effectively root on the host.
+4. **Mounting a config file over the image's own replaces all of it.** If the app reads a config
+   *file*, that file is a better home for a secret than the environment. But don't write a minimal
+   one and mount it over the path the image ships. The mount replaces that file whole. The app may
+   still fill in defaults it keeps elsewhere, but whatever the image's file set (its URL, server,
+   mail, logging, paths) is gone without a word. Generate yours from the image's copy (`docker run
+   --rm --entrypoint cat <image> <path>`, then add the secret) with a script, so the secret stays
+   out of tracked files and a newer image's settings come along the next time you generate it. Seen
+   in the source fleet: with its config generated from the image's copy, a blog kept logging to a
+   file, a setting only the image's file carried.
+5. **Keep one source and derive the files.** Write the values once (the git-ignored env file) and
+   have a script render the per-container files with their modes. A second hand-kept copy is a
+   rotation that updates one place and not the other. Rotate by editing the source, re-rendering
+   and recreating the container, and say in the script's header that hand edits to the output are
+   overwritten.
+6. **Make leaking back loud.** A scheduled check that scans every container's configuration by
+   *name* turns a regression into an alert: a secret-shaped variable (`PASS`, `SECRET`, `TOKEN`,
+   `KEY`, any case) that carries a value, or a `-p…` argument in a health check. Exempt the `*_FILE`
+   names and `file:` values. The alert names the container and the variable, **never the value**.
+   Prove the check by starting a throwaway container with a planted `TEST_PASSWORD=x` and watching
+   it go red.
+
+**Seen working, with two parts not yet exercised.** In the source fleet this recipe now covers a
+whole website stack of about a dozen containers: a database, the apps that use it, and their mesh
+sidecars. Each container was moved one at a time and checked by function, after a fresh backup
+whose restore was tested. That backup came first because the database is recreated under every app
+that uses it. Since the move:
+- a names-only scan of `docker inspect` finds no secret in any container;
+- the database's health check carries no password;
+- the leak check went red on a planted container, named the variable without its value, and then
+  sent the all-clear;
+- the backup, run by hand, reads the password from its file.
+
+**Not yet exercised:** the first *scheduled* backup run after the move. Also untested: a mesh sidecar
+reading its auth key from the file. A sidecar with saved state never reads its key, so this is
+proven only when one loses that state.
 
 > `~/.zshenv` itself is a dotfile you may config-manage — but it should only ever *load* the
 > secrets file, never *contain* secrets. Keep the split: env file = values (git-ignored);

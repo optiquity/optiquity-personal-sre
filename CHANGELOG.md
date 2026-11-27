@@ -3,6 +3,27 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-11-27 — corrections: who can read a container's secret file; two Node installs on one machine
+
+**Re-check your own repo:** containers given secrets as files, especially on a desktop runtime that runs them in
+a VM; and any global CLI on a machine with two Node installs.
+
+- **Secrets a container reads** ([`guide/06-secrets.md`](guide/06-secrets.md) recipe). Corrected: whether a
+  container user can read an owner-only (`600`) mounted file depends on the runtime. On Linux the host owner and
+  mode apply, so give the file to the app's user or group rather than making it world-readable. On one macOS VM
+  runtime, every non-root user tested could read it, and compose's `uid` for a secret had no effect. So test
+  with a real read as the app's user, never a listing. New:
+  - a health check's command line shows in `inspect`;
+  - a start wrapper for images that read only their environment;
+  - mounting a config file over the image's own replaces that file whole;
+  - one source with derived files;
+  - a leak check that names the variable, never the value, proven by a planted leak.
+
+  The recipe is now marked as seen working, with the two parts not yet exercised named.
+- **Two Node installs on one machine** ([`A3`](guide/examples/A3-npm-global-cli.md) step 5). Each npm has its
+  own global folder. Once the other Node comes first, a plain `npm install -g` updates the wrong place without
+  an error. Update a CLI with the npm that installed it, by full path, and write that down.
+
 ## 2026-11-09 — the `/rename` line comes last; leftover working copies; an always-on Mac's malware definitions
 
 **Re-check your own repo:** your `/project` command, if you copied it — the line to paste must end its reply;
