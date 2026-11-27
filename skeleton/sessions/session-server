@@ -20,7 +20,8 @@ import subprocess
 import sys
 
 REPO = os.environ.get("SESSION_REPO") or os.getcwd()
-CAPACITY = "3"       # sessions at once: start small for the pilot (README.md Part 1, step 8), raise it once proven
+CAPACITY = "3"       # sessions at once: a starting value (README.md Part 1, step 8). Read once at start: raising
+                     # it later means a restart, which ends every session it runs, so leave room.
 MODE = "default"     # every action asks you; move to "auto" only once the pilot shows the sessions keep your rules
 
 

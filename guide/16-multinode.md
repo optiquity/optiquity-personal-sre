@@ -94,9 +94,11 @@ operator on the `workstation`, occasionally reaching other nodes, is plenty.
 
 ## Several sessions in one repo
 
-> ⛏ **Designed, not yet proven in use.** What follows is an agreed design, published before its pilot.
-> The setup steps — written for your AI session to follow with you — are in
-> [`skeleton/sessions/`](../skeleton/sessions/README.md).
+> **In use; the formal pilot not yet run.** In the source fleet, several sessions have worked side by side in one repo for several weeks, up to
+> five at once, each taking a lock before it changes a machine. The planned pilot, which records every overlap over a few
+> days, has not been run as such, so treat this as working practice rather than a proven design.
+> What use has shown so far is [below](#what-use-has-shown). The setup steps, written for your AI session to
+> follow with you, are in [`skeleton/sessions/`](../skeleton/sessions/README.md).
 
 A repo that holds many small projects invites running several sessions at once: one on a backup, one
 on a network change, one on the public docs. Each is assigned one project by you and works on it alone.
@@ -164,15 +166,45 @@ on a machine for you to open from the app, each in its own working copy — no t
 copies are not named after a project, so a `/project` command records the project for the lock helper; and
 a command cannot rename a session, so `/project` hands you the `/rename` line. And one thing it does that
 you must counter: it tells each session it is running in a cloud container, and to push a branch of its
-own — one sentence in your rules says otherwise.
+own — one sentence in your rules says otherwise. ⚠ **Restarting the server ends every session it runs, for
+good.** Its options for reattaching a session cannot be combined with the ones a server needs, so land every
+session's work before you stop it, or restart its machine. Raising how many sessions it allows is one such
+restart, because the number is read only at start. (Seen with Claude Code 2.1.331, late 2026; check yours.)
 
 ### What it cannot do
 
 A session that changes a machine **without** taking a lock leaves no trace except the machine's state:
 lock-taking is a rule, not something a hook can reliably enforce. In the source fleet the misses were
-changes the session prepared and the operator carried out by hand; the practice now being tried puts a
-`Lock:` line in every request for a change, so a missing one shows when the operator approves. And none of this has yet survived a
-week of sessions working side by side — the pilot comes first, and this section will change with it.
+changes the session prepared and the operator carried out by hand. So every request for a change carries a
+`Lock:` line, and a missing one shows when the operator approves. After several weeks with no missed lock
+noticed, the source fleet kept it as a standing rule.
+
+### What use has shown
+
+Weeks of sessions working side by side in the source fleet, with no formal pilot, showed four things:
+- **The overlaps were handled by the sessions, not by luck.**
+  - Three sessions needed one machine within an hour. The second and third each asked every holder's
+    permission for a second lock, and each answer carried the holder's state: mid-change, an hour or two
+    to go. One session was about to restart the shared session server, which would have stopped two
+    others mid-work. It held the restart until both had finished.
+  - One session's landed change broke a test. Another session ran into the failure while landing its own
+    work, and told the first.
+  - Two sessions published the shared status page minutes apart. The second publish was refused until
+    it was rebuilt from the latest main. A page assembled from per-project data on main is safe to
+    rebuild.
+- **"Run the repo's checks" needs a list.** With no list, the check people remember is the one that
+  runs. That is how a change to the session server landed with its own test failing. Name which checks
+  run for which files, or give one command that runs them all
+  ([`skeleton/sessions/`](../skeleton/sessions/README.md) §2).
+- **A server restart is a stopping point, not a pause** (above). In the app, the machine can then show
+  as *no longer available*: the app is still pointing at the server from before. Choose it again from
+  the list, or quit and reopen the app.
+- **A number set "for the pilot" outlives the pilot.** The server's limit of three, set to start small,
+  was never revisited until the app refused a fourth session. A session started in its own terminal
+  doesn't count against that limit.
+
+Not yet shown: the formal pilot's record of every overlap, and the checks that would detect these failures
+(Step 8 in [`skeleton/sessions/`](../skeleton/sessions/README.md)) run against a planted fault.
 
 ## A fleet view
 

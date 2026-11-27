@@ -1,7 +1,9 @@
 # sessions — set up several AI sessions in one repo
 
-> ⛏ **Designed, not yet proven in use.** Published before its first pilot so it can be read and argued
-> with; expand before relying on it. The *why* is in
+> **In use; the formal pilot not yet run.** In the source fleet, several sessions have worked side by side in one repo for several weeks, up to
+> five at once, each taking a lock before it changes a machine. The planned pilot, which records every overlap over a few
+> days, has not been run as such, so treat this as working practice rather than a proven design.
+> The *why*, and what use has shown, is in
 > [16 · Multi-node](../../guide/16-multinode.md#several-sessions-in-one-repo).
 
 **This file is written for your AI session.** Point a session at it and it walks you through building
@@ -138,7 +140,10 @@ session reads its project's `STATUS.md` and lists the locks held in its own name
 
 One approval covers all of it: commit in its own working copy (exact paths, never "everything") → fetch
 → rebase onto the remote's main → run the repo's checks → push **without force**; if the remote refuses
-because main moved, go back to the fetch. A conflict in its own files: it resolves it. In a file another
+because main moved, go back to the fetch. ⚠ **Name the checks.** Write down which check runs for which files,
+or give one command that runs them all. With "the repo's checks" and no list, the check people remember is
+the one that runs. In the source fleet, a change to the session server landed with its own test failing,
+and another session found it. A conflict in its own files: it resolves it. In a file another
 live session is working on: it messages that session first, and asks the operator when in doubt. Each
 request to the operator stands alone — it names the session and the project, and is never buried in a
 status report.
@@ -205,10 +210,10 @@ manager, so its changes go through git too.
 
 - **A session that changes a machine without taking a lock.** Lock-taking is a rule, not enforced;
   deciding which commands are "state-changing" in a hook is not reliable. A missing lock leaves no trace
-  except the machine's own state. **One practice being tried in the source fleet:** every request to the
-  operator for a change to a machine or service carries a `Lock:` line naming the lock to take before its
-  first step (or *none — read-only*), and every step list for such a change starts with taking it —
-  including steps the operator does by hand, which is where the misses were. A missing line then shows at
-  the moment the operator approves.
+  except the machine's own state. **A practice the source fleet kept:** every request to the operator
+  for a change to a machine or service carries a `Lock:` line naming the lock to take before its first
+  step (or *none — read-only*). Every step list for such a change starts with taking it, including steps
+  the operator does by hand, which is where the misses were. A missing line then shows at the moment the
+  operator approves. After several weeks with no missed lock noticed, it became a standing rule.
 - **Checks scheduled inside a session die with it** — the status file's dated list is the record.
 - **Anything a pilot has not yet shown** — see the banner.

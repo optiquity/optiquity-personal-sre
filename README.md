@@ -254,7 +254,7 @@ skeleton/       # generic starter files you copy + fill (all placeholders, no se
   design/ (long + short templates, rules — what a project must survive, settled BEFORE the work) ·
   postmortems/ (template + rules — created when a project OPENS, not at close; feeds the design template) ·
   status/ (one STATUS.md per project — created at open beside the design and postmortem; v0.1) ·
-  sessions/ (several sessions in one repo — a setup guide for your AI session; not yet proven) ·
+  sessions/ (several sessions in one repo — a setup guide for your AI session; in use, not yet formally piloted) ·
   peer-messaging/ (the standard + a quick start for a joining session) · websites/ (multi-site deploy starter) ·
   launcher/ (macOS: keep privacy approvals across package updates — optional)
 scripts/        # grep-guard (the never-leak backstop) + pre-commit hook · check-guide-links.py · check-rules-templates.py

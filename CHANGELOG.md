@@ -3,6 +3,30 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-11-27 — several sessions in one repo: in use; what a server restart does; name the landing checks
+
+**Re-check your own repo:**
+- your session server's limit: raising it later means a restart, and a restart ends every session it runs;
+- your landing step: does it name the checks it runs?
+
+- **Status: in use, the formal pilot not yet run.** It replaces "designed, not yet proven" in
+  [`guide/16-multinode.md`](guide/16-multinode.md) and [`skeleton/sessions/`](skeleton/sessions/README.md).
+  New in the chapter, **what use has shown**: overlaps the sessions resolved themselves. They include a lock
+  shared by permission, a restart held for peers, a broken test caught by another session, and two crossed
+  publishes of the shared status page.
+- **The `Lock:` line is kept.** The practice of naming the lock in every change request is now a standing
+  rule in the source fleet, after several weeks with no missed lock noticed.
+- **A server restart ends its sessions for good** ([`STARTING.md`](skeleton/sessions/STARTING.md) part D,
+  [`session-server`](skeleton/sessions/session-server) comment):
+  - its reattach options can't be combined with the server's own;
+  - the session limit is read only at start;
+  - land every session before stopping the server, or restarting its machine;
+  - if the app then calls the machine "no longer available", choose it again or reopen the app.
+
+  The starter limit stays 3.
+- **Name the landing checks** ([`skeleton/sessions/README.md`](skeleton/sessions/README.md) §2). "Run the repo's
+  checks" with no list is how a change landed with its own test failing.
+
 ## 2026-11-27 — corrections: who can read a container's secret file; two Node installs on one machine
 
 **Re-check your own repo:** containers given secrets as files, especially on a desktop runtime that runs them in

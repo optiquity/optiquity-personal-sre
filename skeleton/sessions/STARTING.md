@@ -1,7 +1,7 @@
 # Starting a session — the three kinds
 
-> ⛏ **Designed, not yet proven in use.** Published before its first pilot, like the rest of this folder.
-> The commands are Claude Code's; check the flags in your version.
+> **In use; the formal pilot not yet run** (see [`README.md`](README.md)). The commands are Claude Code's;
+> check the flags in your version.
 
 **For you, the operator, and for your sessions:** how to start, resume and end each kind of session in a
 repo set up by [`README.md`](README.md), with examples. `<repo>` below is your private repo's folder.
@@ -195,8 +195,10 @@ teach your lock helper the recorded project ([`BUILD-LOCK-HELPER.md`](BUILD-LOCK
 open. It runs `claude remote-control --spawn worktree --capacity 3 --permission-mode default
 --no-create-session-in-dir`: a working copy for each session, three at once, every action asked, and no
 session in the main folder — that folder is the general session's. It refuses a second server in the same
-folder. **Ctrl-C** stops it, and the sessions it started stop with it. Raise the count and loosen the
-permission mode only once the pilot shows the sessions keep your rules.
+folder. **Ctrl-C** stops it, and the sessions it started stop with it. Loosen the
+permission mode only once the pilot shows the sessions keep your rules. The count is different: the server
+reads it once, at start, so raising it later means a restart (below). Start with room to spare. A session you
+start in its own terminal doesn't count against it.
 
 **Open a session:** in the app, start a new session and **choose this server as where it runs**. Then type
 **`/project`**: it lists `all` (the general session), every open and pending project, and `new <name>`; you
@@ -210,7 +212,7 @@ A session that is never archived leaves its working copy and branch behind (`git
 Remove one only after checking it holds nothing unlanded (`git rev-list --count origin/main..HEAD` → 0) and
 nothing uncommitted — look at its ignored files too (`git status --short --ignored`).
 
-⚠ **Two cautions, both seen in the source fleet:**
+⚠ **Four cautions, all seen in the source fleet:**
 
 - **The server tells each session it is running "in a cloud container"**, with a fresh copy of the repo, and
   to push its work to a branch of its own. It is not: it runs on your machine, in a working copy of your
@@ -220,6 +222,15 @@ nothing uncommitted — look at its ignored files too (`git status --short --ign
 - **Opening a session in the app without choosing the server** starts an unrelated session of the app's own
   — on the machine you are using, in an empty scratch folder, outside your repo. Close it and start again,
   choosing the server.
+- **Stopping the server ends its sessions for good.** Each one also vanishes from the app, so it can't even
+  be archived. The server's options for reattaching a session (`--continue`, `--session-id`) cannot be combined
+  with the options it runs with (Claude Code 2.1.331, late 2026). So before you stop it, or restart its machine for an OS update, have every
+  session on it land its work and wrap up. Afterwards, open fresh sessions and choose their projects. Each
+  resumes from its project's status file. Remove the old working copies by hand, after the checks under
+  **End it** above.
+- **After a restart, the app may say the machine is "no longer available".** It is still pointing at the
+  server from before. Open the list of where to run the session and choose the server again; if it isn't
+  there, quit the app completely and reopen it.
 
 **Project names in a terminal:** `session-projects` lists them (`--all` for finished ones) — useful before
 `claude -w <project>` too.
