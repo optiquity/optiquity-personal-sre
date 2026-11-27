@@ -84,6 +84,12 @@ on-demand) recorded as *unavoidable* (a genuine role difference), per
   split is recorded; if a third node appears, decide its role's behavior explicitly rather than
   copying whichever was handy.
 - **Persistent volumes are state** — reproducible compose ≠ backed-up data.
+- **An image that installs its app into a volume upgrades it only once.** Some images copy the app's
+  code into a persistent volume on first start and never touch it again. A newer image tag then runs
+  the old code, and nothing errors. After any upgrade, check the **app's own** reported version, not
+  the image tag. For such an image, the upgrade is the app's own procedure, after a backup: copy the
+  new code in, then run its update command. Seen in the source fleet: an analytics app's code was
+  still at its first-installed release under a newer image.
 
 ## What you learn from this example
 

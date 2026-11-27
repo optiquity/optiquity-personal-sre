@@ -117,3 +117,18 @@ reads empty even on a healthy node on the other — arrived at the same pre-flig
 Two unrelated domains reaching one rule is usually the sign it is real. It belongs next to your other
 pre-flight checks: right target, complete data, current data — and now, **compared against something
 known good**.
+
+## Seen in use, between sessions of one repo
+
+The same contract applies between sessions of one repo, and that is where most use has been in the source
+fleet:
+
+- **Sharing a machine.** A session that needed a machine another session held asked permission to take a
+  second lock. The answer carried the holder's state (mid-change, an hour or two to go). So the session
+  about to restart a shared server held the restart until the holder had finished.
+- **Catching each other.** A session landing its own work found that another session's landed change had
+  broken a test, and told it. The owner fixed it within the hour.
+- **Checking a write-up.** Before a lesson was published, the session whose work it came from was told
+  what would be claimed. It narrowed three claims to what it had actually verified.
+
+Each message carried state, not orders, and none asked a peer to do what the sender's own session couldn't.

@@ -57,6 +57,22 @@ human-like interaction, pacing), **bake it into the skill** with a note on *why*
 operator doesn't rediscover the block every run. And keep such skills honest about their
 fragility: an approach that works today may need revisiting if the site tightens. Document that.
 
+### Someone else's skill: copy it with where it came from
+
+Vendors and other developers publish good skills. Copying one in is fine, but keep it legible:
+
+- **Copy it unmodified, with a note of its origin** beside it: the source repository and folder, the
+  exact commit, a hash of each file, and its license file. `git hash-object <file>` reproduces the source's
+  own blob id, so anyone can check the copy is untouched.
+- **Deploy it like your own:** tracked, through config management, the same version on every node.
+- **Nothing tells you upstream changed.** A package manager reports a tool's new version; nothing reports
+  a new version of a copied folder. So give it a dated entry in your update decisions
+  ([03 · Governance](03-governance-rules.md), principle 11's registered exclusions). On that date, compare it with
+  upstream, re-copy it if it changed, and move the date.
+- **If it documents a tool you also install** (a skill describing an MCP server's tools, say), re-copy it
+  from the matching release whenever you upgrade that tool. The tool's update, which your checker does
+  report, is the reminder.
+
 ## Subagents — delegation and parallelism
 
 A **subagent** is a fresh operator instance the main operator spawns to handle a scoped piece
@@ -115,6 +131,28 @@ enhancement, not a requirement. If you run **more than one** CLI, keep the rule 
 synchronized between the rules files (or generate both from one source via the config manager)
 so the operator behaves the same whichever CLI you invoke — [Rule 7](03-governance-rules.md)
 (symmetry) applied to your own tooling.
+
+## Updates that switch on new autonomous behaviour
+
+An agent platform's update can add features that act on their own, and **ship them switched on**. In the
+source fleet, one update brought two:
+- an agent that writes and edits its own skills;
+- a nightly job that reads recent chats and notes, and writes the facts that recur into a long-term memory
+  file every later session loads.
+
+Treat each as a decision, not a default to inherit:
+
+- **Read the release's new defaults** when you update, and set each one explicitly. Until it is decided,
+  *off* is the safer state for anything that writes memory or skills by itself.
+- **Weigh what it can make permanent.** A memory job can promote a wrong fact, or a secret pasted into a
+  chat, into memory every later session reads. Check whether there is an undo. In the source fleet's
+  case there was none.
+- **Put the decision where a rebuild finds it.** A config written once from a template and edited live
+  afterwards keeps your decision only on that machine. In the source fleet the template never gained the
+  new settings, so a rebuilt machine would come up with both features on (inferred from the template;
+  no rebuild has tested it). Record what you decided in the seed itself, or in a settings registry read
+  live ([`skeleton/monitoring/`](../skeleton/monitoring/README.md), `settings` rows), which reports a
+  revert.
 
 ## Keeping skills and agents legible
 

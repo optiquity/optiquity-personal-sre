@@ -3,6 +3,36 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-11-27 — copied skills; new autonomous features on by default; installers that prove the job; images that never upgrade their app
+
+**Re-check your own repo:**
+- skills copied from someone else: is there a note of where each came from, and a date to compare it with
+  upstream?
+- an agent platform's new defaults after its last update;
+- installers that check only `--help` or `--version`;
+- container apps whose image installs the app into a volume;
+- a site that proxies an analytics tool, or blocks its CMS panel at the proxy.
+
+- **Agents & skills** ([`guide/12-agents-skills.md`](guide/12-agents-skills.md)):
+  - copy someone else's skill unmodified, with a note of its origin, version, file hashes and license;
+  - give it a dated refresh, because nothing reports a new upstream version;
+  - re-copy it whenever the tool it documents is upgraded;
+  - an update can ship features that write skills or long-term memory **switched on**: decide each one, and
+    record the decision where a rebuilt machine finds it.
+- **Installers** ([`guide/07-tools-requirements.md`](guide/07-tools-requirements.md), property 6): prove the
+  tool works by running its job on a sample and checking the output. Some tools exit non-zero on `--help`.
+- **Images that install the app into a volume once** ([`C7`](guide/examples/C7-container-runtime-stack.md),
+  [`E10`](guide/examples/E10-fleet-update-pass.md)): check the app's own version after an upgrade, not the image
+  tag. Before a CMS major, run its theme validator and keep a rollback image.
+- **Public websites** ([`E17`](guide/examples/E17-public-websites.md)):
+  - ⛏ blocking a CMS panel at the proxy can leave no address that can sign in; check it, since the fix is not
+    yet verified;
+  - the same-origin analytics proxy, made explicit: only its script and collection endpoint, never its whole
+    API.
+- **Agents that talk to each other** ([`E19`](guide/examples/E19-agents-that-talk-to-each-other.md)): seen in
+  use, with a lock shared by asking, a restart held for a peer, a broken test reported, and a write-up's claims
+  narrowed by the session they came from.
+
 ## 2026-11-27 — several sessions in one repo: in use; what a server restart does; name the landing checks
 
 **Re-check your own repo:**

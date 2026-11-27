@@ -90,6 +90,12 @@ install script**, run by the config manager on apply ([05 · chezmoi](05-chezmoi
 5. **Declarative about *what*, imperative about *how*.** The script names the desired
    tools/versions; the per-platform *how* (which package manager) is the platform's business
    — factor it so the same intent works across spokes.
+6. **Proves the tool works by doing its job.** After installing, run it on a small sample input
+   and check what it writes. `--version` proves only that the binary starts, and some tools exit
+   non-zero on `--help` without an input, so a check on that exit code fails a good install. Seen
+   in the source fleet: an installer for a file converter checked `--help`, and the converter
+   exits 1 for `--help` without an input, by design. The installer now converts a bundled sample,
+   then checks that the output exists and begins with the format's signature bytes.
 
 **Sketch (platform-agnostic intent):**
 

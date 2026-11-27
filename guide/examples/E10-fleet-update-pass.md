@@ -76,7 +76,12 @@ Not everything should be updated the same way:
 - One node at a time; **refresh the index first**, then update the classified-safe set.
 - **Back up before anything material** ([Rule 4](../03-governance-rules.md)); the apply/update on a
   node is **gated** ([Rule 1](../03-governance-rules.md)).
-- **Verify** after: services still up, tools resolve, a quick smoke test.
+- **Verify** after: services still up, tools resolve, a quick smoke test. For a container, check the
+  app's own version, not the image tag: some images install the app into a volume once and never
+  upgrade it ([C7](C7-container-runtime-stack.md)).
+- **Before a major upgrade of a CMS that has a theme validator,** run it against your theme, take a
+  fresh backup, and tag the running image as a rollback before pulling the new one (done this way for
+  one CMS in the source fleet).
 - **Keep same-role nodes symmetric** ([Rule 7](../03-governance-rules.md)) — update a `workstation`
   as a canary, then mirror to the other same-role nodes.
 - **An install upgrades what it depends on.** `brew install X` also upgrades X's outdated

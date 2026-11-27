@@ -12,7 +12,7 @@ several ways this fails **silently**.
 
 **Status: built and verified.** Every step below was executed end to end, including the parts that
 went wrong — except the scheduled real-browser test of the contact form, which is marked as designed
-but not yet built. The traps are marked ⚠ and are the reason this document is longer than the plan was.
+but not yet built, and one fix marked ⛏ below. The traps are marked ⚠ and are the reason this document is longer than the plan was.
 
 ---
 
@@ -272,6 +272,17 @@ component that knows which hostname a request arrived on.
 
 ⚠ **Scope the deny by host, not just path,** if one backend serves both public and mesh traffic —
 otherwise you lock yourself out of the panel everywhere.
+
+⚠ **Then check that you can still sign in from the private hostname.** If the app checks where a
+sign-in comes from against its configured (public) URL, it refuses one from the private hostname. The
+public hostname now blocks the panel, so no address can sign in, and that is easy to miss until the
+panel is next needed. ⛏ A fix to try, not yet verified: on the private hostname only, have the proxy
+present the public origin to the app.
+
+**The same goes for a tool the site embeds.** The same-origin proxy for analytics above ("proxy only
+the data endpoints") is easy to write too wide. Proxying the tool's whole path publishes its whole API,
+login included. Proxy only its script and its collection endpoint, then check that the login and API
+paths return `404` publicly and that the collection endpoint still answers a browser's preflight.
 
 ### ⚠ The CMS bakes its own base URL into every page
 
