@@ -3,7 +3,43 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
-## 2026-12-12 — corrections: backups before every upgrade; two more missed locks; floating tags; self-updating apps; prompts that never show; update checks over SSH
+## 2026-12-13 — the update checker and container check: nothing they could not read is reported as fine
+
+**Re-check your own repo** (if you copied these tools before this entry):
+- re-copy `fleet-update-check`, `fleet-container-check` and their tests;
+- after the first run, expect new rows that were silently missing before: images with no version tag
+  (`:latest`, untagged, pinned by digest only, or set from a variable — now listed as *not compared*),
+  holds with no revisit date (*NO REVISIT DATE*), and manual-only nodes (*MANUAL (not checked)*, no
+  longer "ok");
+- **undated holds now send the digest every week** until each has a date: a decision with `-` counts as
+  something to report, and a `# pin:` without `revisit YYYY-MM-DD` (or with a passed one) makes the
+  container check exit 1;
+- **move each `# pin:` directly above its `image:` line**: a pin now ends at the next line that is not a
+  comment, so one sitting above `db:` or `container_name:` no longer holds the image, which then shows as
+  an update;
+- a Linux node checked with `--refresh` needs `sudo -n apt-get update -qq` to work (the exact command,
+  for sudoers), or the refresh shows as failed every week
+  ([`skeleton/monitoring/README.md`](skeleton/monitoring/README.md)).
+
+- **Update checker** (`fleet-update-check`): a failed brew, cask, npm, PyPI or GitHub read is an error,
+  never "current" and never an update; each brew list has its own exit status; every brew call runs with
+  `HOMEBREW_NO_AUTO_UPDATE=1`, so the tool only reads unless `--refresh`; a refresh runs first (the
+  security scan and the lists read the same index) and a failed refresh is reported in the weekly digest,
+  not claimed; a
+  manual-only node is never "ok"; one macOS update is counted once; macOS discovery survives empty
+  folders under zsh; `~/` paths in the binaries registry match; apt gets a canary, and an apt line the
+  parser cannot read makes apt UNKNOWN; winget's refusal or an answer with neither a table nor its
+  "no upgrades" message is an error. This closes the ⛏ winget TODO of the 2026-12-12 entry, whose
+  heading now says "lock gaps" to match its body and its commit.
+- **Container check** (`fleet-container-check`): tag variants with hyphens are compared; a registry with no
+  tag of the pinned variant is an error, not `[ok]`; images with no version tag are listed as *not
+  compared*; a `# pin:` ends at the next line that is not a comment; an empty registry says
+  "nothing to check" instead of an unexplained error.
+- **Holds carry a revisit date**: a decision other than `self-updating` with no date, and a `# pin:`
+  with no date or a passed one, are listed.
+- 23 new tests (114 in all); before publishing, each was run against its fix reverted and failed.
+
+## 2026-12-12 — corrections: backups before every upgrade; two more lock gaps; floating tags; self-updating apps; prompts that never show; update checks over SSH
 
 **Re-check your own repo:**
 - any runbook that backs up stateful data only before *major* upgrades;

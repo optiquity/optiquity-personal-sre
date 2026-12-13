@@ -72,14 +72,39 @@ that matters is *"what is installed that **nothing** checks?"*
   - **Excluded (`!name`):** stays counted.
 - **Hand-placed binaries** (`fleet-binaries.conf`): executables no package manager owns are
   discovered and reconciled against the registry, and `upstream` ones are version-checked against
-  GitHub. An unregistered one is reported, and so is a registered one that's gone.
+  GitHub. An unregistered one is reported, and so is a registered one that's gone. A registry path
+  may be absolute or `~/…` (the node's own home folder).
 - **Decisions** (`fleet-update-decisions.conf`): what you decided not to take, and why. One whose
-  revisit date has passed is flagged again.
-- **Windows:** declare `winget`. Detection runs over SSH, from the cached index, but check that the
-  answer is a list and not a refusal: over SSH, winget can answer *"Access is denied"*. In the source
-  fleet a checker read that as "nothing to update" for several weekly runs before anyone noticed.
-  ⛏ TODO: this skeleton's `fleet-update-check` does not catch it yet. It records an error only when winget
-  exits non-zero **and** prints nothing, so a refusal printed as text reads as nothing outdated.
+  revisit date has passed is flagged again. A hold with **no** revisit date (`-` on any decision but
+  `self-updating`) is accepted but listed every run as `NO REVISIT DATE`: a hold with no date is one
+  nobody revisits.
+- **Nodes nobody checks** read as such: a node whose only method is `manual` shows `MANUAL (not
+  checked)` in its header and `MANUAL` in the summary, and one with no method this tool can check shows
+  `NOT CHECKED` (`NOT-CHECKED` in the summary) — never "current" or "ok".
+- **Windows:** declare `winget`. Detection runs over SSH, from the cached index, but over SSH winget can
+  answer *"Access is denied"*. In the source fleet a checker read that as "nothing to update" for several
+  weekly runs before anyone noticed. This skeleton's checker treats a refusal, a non-zero exit (unless
+  winget printed its "no upgrades" message, whose exit code is not verified), or an answer that is
+  neither an upgrade table nor that message as a failed check (an error), never as nothing outdated. This is tested against sample output in the tests, not yet against
+  a live Windows host.
+
+**What the checker changes: only package indexes, and only with `--refresh`.** Otherwise it changes
+nothing on a node. `--refresh` updates the brew and apt package *indexes* (`brew update`,
+`sudo -n apt-get update -qq`), never a package, and does
+it **first**, so the security scan and the update lists read the same index. A refresh that fails is an
+error in that node's block, and the digest header names where it failed instead of claiming the indexes
+were refreshed. Every brew call runs with `HOMEBREW_NO_AUTO_UPDATE=1`, so a run without `--refresh`
+never updates Homebrew's index behind your back. A lookup that could not answer (PyPI, GitHub, a
+registry) is an error, never an update and never "current". An index refresh changes a cache, not what
+is installed; if your rules count even that as a change for an unattended job, drop `--refresh` from
+the job (the shipped plist passes it).
+
+⚠ **On a Linux node, `--refresh` needs `sudo` without a password for that one command** (`sudo -n` never
+prompts). Without it, every weekly digest shows the refresh as failed on that node, which is now true
+rather than hidden. Either allow exactly the command the tool runs for the checking user in `sudoers` (a
+line such as `<user> ALL=(root) NOPASSWD: /usr/bin/apt-get update -qq`, edited with `visudo`; sudoers
+matches the arguments exactly, so the `-qq` must be there), or run that node's checks
+without `--refresh` and accept a slightly older index.
 
 A malformed row in any of these files is reported, never skipped.
 
@@ -91,8 +116,10 @@ nothing new, no mail. The weekly digest opens with a **Security-relevant** secti
 `apt` (the distribution's `-security` suite, matched for any release) · `uvtool` and `pipx` (PyPI's known
 vulnerabilities **of the installed version**, withdrawn advisories ignored) · `npm` globals (OSV). Every
 other declared method is **named** as unflaggable in every digest and alert, so "no flag" never reads as
-"safe". Each source has a **canary** — a package version known to be vulnerable — checked every run; a
-canary that finds nothing marks that source *flagging broken*, never "nothing found". Alert state lives in
+"safe". Each source has a **canary**, checked every run: for PyPI and npm a package version known to be
+vulnerable; for `apt`, the security suite's index must be in apt's cache (`apt-cache policy`) and every line
+of `apt list --upgradable` must parse. A canary that fails marks that source *flagging broken*, never
+"nothing found". Alert state lives in
 `$FLEET_SECURITY_STATE`, is saved only after the mail went out, and forgets a fixed item only when its source
 answered; the weekly digest flags a daily run that has stopped (more than two days old). Guide § 17,
 *"Security updates: raised the same day, and honest about what cannot be flagged"*.
@@ -299,8 +326,11 @@ pulls and never recreates.** It's folded into the weekly digest.
 
 - **Every stack is seen.** Discovery (`~/*/compose.yaml`, `~/*/docker-compose.yml`) reports any stack
   that exists but isn't registered. Forgetting to register a stack is a finding, not silence.
-- **Variant-aware.** `5.13-apache`, `2.10-alpine` and `mysql-v2.19.0` are compared only with tags of
-  the same variant: `-fpm` is a different image, not a newer one.
+- **Variant-aware.** `5.13-apache`, `2.10-alpine`, `mysql-v2.19.0` and `3.12.7-slim-bookworm` are
+  compared only with tags of the same variant: `-fpm` is a different image, not a newer one.
+- **Nothing is silently skipped.** `latest`, an untagged image, a digest-only pin (`@sha256:…`), a tag set
+  from a variable and any other non-version tag are listed as *not compared* and counted in the summary
+  and in `--json`. A version tag that also carries a digest is compared by its tag.
 - **A floating tag isn't behind its own series.** `3.14-alpine` is not reported as behind
   `3.14.7-alpine`. A real bump (`2.10 → 2.11`) still is. ⚠ But a floating tag is today's 3.14.x only
   when it is **pulled**: a container created from an image pulled months ago keeps running that 3.14.x,
@@ -308,12 +338,18 @@ pulls and never recreates.** It's folded into the weekly digest.
   or the app's own reported version) with what the tag gives today. A restart keeps the old image; a
   pull and a recreate (`docker compose pull <svc> && docker compose up -d <svc>`) clears it.
   This tool compares tags only, so check running containers yourself after a pass.
-- **Intentional pins.** A `# pin: <reason>` comment above an `image:` line keeps the image listed (with
-  the newest version) but not counted as an update. A digest that nags about a version you
-  declined gets filtered to trash.
+- **Intentional pins.** A `# pin: <reason>, revisit YYYY-MM-DD` comment directly above an `image:` line
+  (other comments may sit between; any other line ends it) keeps the image listed (with the newest
+  version) but not counted as an update. A digest that nags about a version you declined gets filtered
+  to trash. A hold carries a revisit date: a pin whose date has passed is listed *revisit due*, and a pin
+  with no `revisit YYYY-MM-DD` in it is still accepted but listed as having no revisit date. Either is a
+  finding (exit 1), not an error.
 - **Any registry.** Docker Hub, plus any OCI registry through the standard anonymous-token flow:
   ghcr.io, quay.io, lscr.io, or your own.
-- **A failed check is an error, not "current".** It exits 2, and the digest reports it.
+- **A failed check is an error, not "current".** It exits 2, and the digest reports it. That includes a
+  registry whose tag list holds no tag of the pinned variant: nothing was compared.
+- **No containers is not an error.** An empty `fleet-composes.conf` (and no stack discovered) prints
+  "no container images to check" and exits 0; every exit 2 prints its reason.
 
 ```sh
 fleet-container-check                      # every registered stack

@@ -5,7 +5,10 @@ method, and email an actionable digest. NOTIFY-ONLY: it never upgrades anything.
 This is the automation half of the "deliberate update pass" (guide example E10): instead of
 letting nodes auto-update (a surprise-breakage risk on always-on hosts), a scheduled job
 *inventories* what's behind and emails you the list — you run the upgrades deliberately, per
-node, from your runbook. Reads are always free (governance Rule 10); this tool only reads.
+node, from your runbook. Reads are always free (governance Rule 10); this tool only reads. The one
+exception is --refresh, which updates package INDEXES (brew update, apt-get update), never a package.
+Every brew call runs with HOMEBREW_NO_AUTO_UPDATE=1, so a run without --refresh never updates
+Homebrew's index behind your back (Homebrew updates itself automatically before some commands).
 
 Nodes come from a config file (default $HOME/.config/fleet-monitoring/fleet-nodes.conf, override
 with --config or $FLEET_NODES) — one line per node:
@@ -20,9 +23,12 @@ with --config or $FLEET_NODES) — one line per node:
 Local macos/linux nodes run via a login shell (to pick up brew/npm); remote nodes over SSH
 (key auth, BatchMode); Windows nodes get the command as-is (their SSH shell is cmd/PowerShell).
 "manual" emits an OS-specific reminder (guide § 16: detecting often works over SSH even where
-INSTALLING needs an elevated or UI session). Emails via a mailer command (default: fleet-mail)
-when there are updates, coverage findings OR errors; silent when all-current (--always forces,
---dry-run prints instead). --refresh also refreshes indexes first (brew/apt) for exact counts.
+INSTALLING needs an elevated or UI session) — and a node whose only method is "manual" reads
+MANUAL (not checked), never "current"; one with no method this tool can check reads NOT CHECKED.
+Emails via a mailer command (default: fleet-mail) when there are updates, coverage findings OR
+errors; silent when all-current (--always forces, --dry-run prints instead). --refresh updates the
+brew/apt indexes FIRST, before the security scan and the update lists, so both read the same index;
+a refresh that fails is an error, and the digest header names where it failed.
 
 COVERAGE — the question a list of checks cannot answer is "what is installed that NOTHING checks?"
   · methods: `name` = checked · `!name` = excluded on purpose (still counted, never silent) ·
@@ -32,9 +38,12 @@ COVERAGE — the question a list of checks cannot answer is "what is installed t
   · fleet-binaries.conf: binaries installed by hand, outside any package manager (a tool you
     downloaded, your own scripts). Discovery walks /usr/local/bin (+ /opt on Linux, + any folders in
     the node's optional 5th column); anything
-    found but unregistered is REPORTED. `upstream` rows are version-checked against GitHub.
+    found but unregistered is REPORTED. `upstream` rows are version-checked against GitHub. A path
+    may be absolute or ~/… (the node's own home folder).
   · fleet-update-decisions.conf: recorded decisions ("frozen", "declined", …) with a revisit date;
-    a denial is a durable answer, but one whose date has passed surfaces again.
+    a denial is a durable answer, but one whose date has passed surfaces again, and a hold with no
+    date at all (any decision but self-updating, revisit `-`) is listed as NO REVISIT DATE.
+  · a lookup that could not answer (a registry, PyPI, GitHub) is an ERROR, never an update or "current".
   · a malformed row in any of these files is REPORTED, never silently skipped.
 An unreachable node is noted and skipped — a laptop asleep is not an error.
 
@@ -44,7 +53,9 @@ ONE Alert listing NEW items (state in $FLEET_SECURITY_STATE, saved only after th
 digest opens with a security section, names every declared method that CANNOT be flagged, and flags a daily
 run that has stopped. Sources with a signal: apt (the distribution's -security suite) · uv tools and pipx
 (PyPI: vulnerabilities of the INSTALLED version) · npm globals (OSV). Each source has a CANARY — a known
-positive checked every run — so a source that changes shape reads UNKNOWN, never "nothing found".
+positive checked every run — so a source that changes shape reads UNKNOWN, never "nothing found". For PyPI
+and OSV it is a package version known to be vulnerable; for apt, the security suite's index must be in
+apt's cache (`apt-cache policy`) and every `apt list --upgradable` line must parse.
 
 Exit: 0 ok · 1 the digest (or security alert) email failed to send · 2 config error
 """
@@ -57,6 +68,10 @@ BINARIES_CONF = os.environ.get("FLEET_BINARIES", os.path.join(CONF_DIR, "fleet-b
 DECISIONS_CONF = os.environ.get("FLEET_DECISIONS", os.path.join(CONF_DIR, "fleet-update-decisions.conf"))
 # Methods this checker has code for. A declared method outside this set is reported as NO CHECKER.
 CHECKERS = {"brew", "npm", "softwareupdate", "apt", "uvtool", "pipx", "winget", "manual"}
+# EVERY brew call goes through this: without it `brew outdated` may update Homebrew's index first, and a
+# tool that says it only reads has written. (Harmless on `brew update` itself: the variable stops only
+# the AUTOMATIC update other commands run.)
+BREW = "HOMEBREW_NO_AUTO_UPDATE=1 brew"
 MANUAL_HINT = {
     "windows":  "detect over SSH: winget list --disable-interactivity (cached index); install from an elevated session: winget upgrade --all --include-unknown --accept-source-agreements",
     "synology": "DSM → Package Center → Installed → Update. Sideloaded packages (e.g. a mesh-VPN .spk) update manually.",
@@ -142,7 +157,7 @@ def method_sets(node):
 METHOD_PROBES = {
     # grep -c, never wc -l: macOS pads wc's output ("       2"), which the parser cannot read,
     # so brew was never discovered at all.
-    "brew":      'command -v brew >/dev/null && brew list --formula 2>/dev/null | grep -c . || echo 0',
+    "brew":      f'command -v brew >/dev/null && {BREW} list --formula 2>/dev/null | grep -c . || echo 0',
     "npm":       'command -v npm >/dev/null && npm ls -g --depth=0 2>/dev/null | tail -n +2 | grep -c . || echo 0',
     "pnpm":      'command -v pnpm >/dev/null && pnpm ls -g --depth=0 2>/dev/null | grep -cE "^[a-z@]" || echo 0',
     "yarn":      'command -v yarn >/dev/null && yarn global list 2>/dev/null | grep -c "info " || echo 0',
@@ -250,33 +265,106 @@ def method_failed(m, rc, err, ok=(0,)):
     return f"{m}: check failed (exit {rc}){detail} — nothing was checked"
 
 
-def check_node(node, refresh):
-    """Return (lines, count, errors) for one node across its methods."""
+def refresh_indexes(nodes, reach):
+    """--refresh: update the brew and apt package INDEXES (never a package) on every reachable node that
+    checks them, BEFORE anything reads them, so the security scan and the update lists read the same
+    index. -> {(role, method): None when it worked, else the error line for that node's block}.
+    A failed refresh is reported, never discarded: the old `… >/dev/null 2>&1;` threw the failure away
+    and the header still said the indexes were refreshed. `sudo -n`: over BatchMode SSH nobody can type
+    a password, so sudo must fail at once and say so rather than wait for one."""
+    res = {}
+    for node in nodes:
+        if not reach.get(node["role"]):
+            continue
+        checked = method_sets(node)[0]
+        for m, cmd in (("brew", f"command -v brew >/dev/null || exit 127; {BREW} update"),
+                       ("apt", "sudo -n apt-get update -qq")):
+            if m not in checked:
+                continue
+            rc, out, err = run_on(node, cmd)
+            detail = (err or out).strip().splitlines()[-1][:120] if (err or out).strip() else ""
+            res[(node["role"], m)] = None if rc == 0 else (
+                f"{m}: --refresh FAILED (exit {rc}){' — ' + detail if detail else ''}"
+                " — the counts below come from the OLD index")
+    return res
+
+
+def node_status(node):
+    """The header word for a node this tool did NOT check, or None when at least one declared method is
+    one it really checks. `manual` only prints a reminder: a node with nothing else must never read
+    "current" or "ok" — that is a node nobody checks, reported as fine."""
+    checked = method_sets(node)[0]
+    if checked & (CHECKERS - {"manual"}):
+        return None
+    return "MANUAL (not checked)" if "manual" in checked else "NOT CHECKED"
+
+
+# winget's own wording when nothing is upgradable. Which exit code accompanies it is NOT verified (it may be
+# non-zero), so the message, not the code, decides. Anything else without a table is not an answer. ⚠ Matched against sample output in the tests, not yet against a live Windows host.
+WINGET_NONE = re.compile(r"No installed package found matching input criteria|"
+                         r"No (?:applicable|available) (?:update|upgrade)s? found|"
+                         r"No newer package versions are available", re.I)
+WINGET_REFUSED = re.compile(r"access is denied|0x80070005", re.I)
+
+
+def winget_failed(rc, out, err):
+    """None if winget answered — an upgrade table with exit 0, or its known "no upgrades" message;
+    otherwise the error line. Over SSH winget can print "Access is denied" as TEXT, and a checker that
+    failed only on a non-zero exit WITH empty output read that refusal as "nothing outdated"."""
+    text = f"{out}\n{err}"
+    last = next((l.strip() for l in reversed(text.splitlines()) if l.strip()), "")
+    if rc == 124:
+        return "winget: timed out — nothing was checked"
+    if WINGET_REFUSED.search(text):
+        return f"winget: refused ({last[:120]}) — nothing was checked"
+    has_table = re.search(r"(?m)^\s*-{5,}\s*$", out)
+    if not has_table and WINGET_NONE.search(text):
+        return None                       # its own "no upgrades" message, whatever the exit code
+    if rc != 0:
+        return method_failed("winget", rc, err or out)
+    if not has_table:
+        return (f"winget: printed neither an upgrade table nor its \"no upgrades\" message "
+                f"({last[:80] or 'no output'}) — not read as current")
+    return None
+
+
+def check_node(node, refresh, refreshed=None):
+    """Return (lines, count, errors) for one node across its methods.
+    `refreshed` is refresh_indexes()'s result when the caller already refreshed (main does, before the
+    security scan); with refresh=True and none given, this node's indexes are refreshed here first."""
     lines, count, errs = [], 0, []
     checked = method_sets(node)[0]
+    if refresh and refreshed is None:
+        refreshed = refresh_indexes([node], {node["role"]: True})
+    refreshed = refreshed or {}
     for m in [m for m in node["methods"] if m in checked]:
+        if refreshed.get((node["role"], m)):
+            errs.append(refreshed[(node["role"], m)])
         if m == "brew":
-            upd = "brew update >/dev/null 2>&1; " if refresh else ""
-            # ⚠ Homebrew's warnings are READ, not discarded (see brew_warnings). The subshell matters:
-            # zsh's default MULTIOS would also copy stdout into the pipe with a bare `2>&1 >/dev/null |`.
-            rc, out, err = run_on(node, f'command -v brew >/dev/null || exit 127; {upd}'
-                                        f'echo "==F=="; brew outdated --formula --verbose 2>/dev/null; '
-                                        f'echo "==C=="; brew outdated --cask 2>/dev/null; '
-                                        f'echo "==W=="; (brew outdated --formula 2>&1 >/dev/null) | head -60')
-            if rc in (124, 127) or (rc != 0 and not out):
-                errs.append(method_failed("brew", rc, err) or f"brew: {err or 'failed'}"); continue
-            formula = out.split("==C==")[0].replace("==F==", "").strip()
-            cask = out.split("==C==")[1].split("==W==")[0].strip() if "==C==" in out else ""
-            errs += brew_warnings(out.split("==W==")[1] if "==W==" in out else "")
-            if not refresh and (formula or cask):
+            # One command per list, so each has its OWN exit status and its own stderr. As one compound
+            # command the status was the last stage's, the cask list's stderr was discarded, and a failed
+            # run read as "current". ⚠ Homebrew's warnings are READ, not discarded (see brew_warnings).
+            results = []
+            for label, flag in (("formulae", "--formula --verbose"), ("casks", "--cask")):
+                rc, out, err = run_on(node, f"command -v brew >/dev/null || exit 127; {BREW} outdated {flag}")
+                if rc in (124, 127):                     # brew absent, or a hung run: ask nothing more
+                    errs.append(method_failed("brew" if rc == 127 else f"brew {label}", rc, err)); break
+                if rc != 0:
+                    errs.append(method_failed(f"brew {label}", rc, err or out)); continue
+                errs += [e for e in brew_warnings(err) if e not in errs]
+                results.append((f"Homebrew {label}", out.strip()))
+            if not refresh and any(blob for _, blob in results):
                 lines.append("(brew index not refreshed — run with --refresh for exact counts)")
-            for label, blob in (("Homebrew formulae", formula), ("Homebrew casks", cask)):
+            for label, blob in results:
                 items = [l for l in blob.splitlines() if l.strip()]
                 if items:
                     count += len(items); lines.append(f"{label} ({len(items)}):"); lines += [f"  {l}" for l in items]
         elif m == "npm":
             rc, out, err = run_on(node, "npm outdated -g")
-            failed = method_failed("npm", rc, err, ok=(0, 1))   # npm outdated exits 1 when something IS outdated
+            # Exit 1 means "something IS outdated" only when its table came with it: npm ALSO exits 1 on
+            # every error, and a registry it cannot reach prints nothing on stdout.
+            table = out.lstrip().startswith("Package")
+            failed = method_failed("npm", rc, err, ok=(0, 1) if table else (0,))
             if failed:
                 errs.append(failed); continue
             items = [l for l in out.splitlines() if l.strip() and not l.startswith("Package")]
@@ -287,12 +375,14 @@ def check_node(node, refresh):
             failed = method_failed("softwareupdate", rc, out)
             if failed:
                 errs.append(failed); continue
-            items = [l.strip() for l in out.splitlines() if l.strip().startswith("*") or l.strip().startswith("Title:")]
-            if items:
-                count += len(items); lines.append("macOS (softwareupdate — not auto-applied):"); lines += [f"  {l}" for l in items]
+            # one update is a `* Label:` line AND its `Title:` line: count the labels, show both
+            labels = [l for l in out.splitlines() if l.strip().startswith("*")]
+            shown = [l.strip() for l in out.splitlines() if l.strip().startswith(("*", "Title:"))]
+            if labels:
+                count += len(labels)
+                lines.append(f"macOS (softwareupdate — not auto-applied) ({len(labels)}):"); lines += [f"  {l}" for l in shown]
         elif m == "apt":
-            upd = "sudo apt-get update -qq >/dev/null 2>&1; " if refresh else ""
-            rc, out, err = run_on(node, f'{upd}apt list --upgradable')
+            rc, out, err = run_on(node, "apt list --upgradable")
             failed = method_failed("apt", rc, err)
             if failed:
                 errs.append(failed); continue
@@ -312,13 +402,15 @@ def check_node(node, refresh):
             behind = []
             for name, cur in pairs:
                 try:
-                    import json as _j, urllib.request as _u
-                    with _u.urlopen(f"https://pypi.org/pypi/{name}/json", timeout=15) as r:
-                        latest = _j.load(r)["info"]["version"]
-                    if latest != cur:
-                        behind.append(f"{name} {cur} < {latest}")
+                    latest = fetch_json(f"https://pypi.org/pypi/{name}/json", timeout=15)["info"]["version"]
                 except Exception as e:
-                    behind.append(f"{name} {cur} (check failed: {str(e)[:40]})")
+                    # a lookup that failed is an ERROR: counted as an update it read as "something to
+                    # do", and the tool it should have checked was never checked
+                    errs.append(f"uvtool: PyPI lookup for {name} failed ({type(e).__name__}: {str(e)[:40]})"
+                                f" — {name} {cur} was not checked")
+                    continue
+                if latest != cur:
+                    behind.append(f"{name} {cur} < {latest}")
             if behind:
                 count += len(behind); lines.append(f"uv tools ({len(behind)}):"); lines += [f"  {b}" for b in behind]
         elif m == "pipx":
@@ -334,17 +426,20 @@ def check_node(node, refresh):
                 count += len(items); lines.append(f"pipx ({len(items)}):"); lines += [f"  {l}" for l in items]
         elif m == "winget":
             rc, out, err = run_on(node, "winget upgrade --include-unknown --disable-interactivity")
-            if rc == 124 or (rc != 0 and not out):
-                errs.append(f"winget: {err or 'failed'}"); continue
+            failed = winget_failed(rc, out, err)
+            if failed:
+                errs.append(failed); continue
             items = parse_winget(out)
             if items:
                 count += len(items)
                 lines.append(f"winget ({len(items)}) — from cache: the source index cannot refresh without elevation:")
                 lines += [f"  {l}" for l in items]
         elif m == "manual":
-            lines.append("MANUAL: " + MANUAL_HINT.get(node["os"], "check this node's native updater manually."))
+            lines.append("MANUAL (not checked): " + MANUAL_HINT.get(node["os"], "check this node's native updater manually."))
     if not lines and not errs:
-        lines.append("current — nothing outdated")
+        unchecked = node_status(node)
+        lines.append(f"{unchecked} — no method this tool can check is declared" if unchecked
+                     else "current — nothing outdated")
     return lines, count, errs
 
 def parse_winget(out):
@@ -382,15 +477,22 @@ def _shdir(d):
     return ('"$HOME"/' + shlex.quote(d[2:])) if d.startswith("~/") else shlex.quote(d)
 
 def binary_probe(os_, extra=()):
-    """The discovery command for one node, or None where discovery isn't supported."""
+    """The discovery command for one node, or None where discovery isn't supported. Its first line is
+    `#HOME=<the node's home>`, so a registry path written as ~/… can be matched against what it finds."""
     if os_ not in DISCOVERY_DIRS:
         return None
-    dirs = [_shdir(d) for d in [*DISCOVERY_DIRS[os_], *extra]]
+    dirs = " ".join(_shdir(d) for d in [*DISCOVERY_DIRS[os_], *extra])
+    home = 'printf "#HOME=%s\\n" "$HOME"; '
     if os_ == "linux":
         # read line by line: a `for f in $(find …)` loop would split a path with a space in two
-        return (f'find {" ".join(dirs)} -maxdepth 2 -type f -perm -u+x 2>/dev/null | while IFS= read -r f; do '
+        return (home + f'find {dirs} -maxdepth 2 -type f -perm -u+x 2>/dev/null | while IFS= read -r f; do '
                 '(dpkg -S "$f" >/dev/null 2>&1 || rpm -qf "$f" >/dev/null 2>&1) || echo "$f"; done')
-    return (f'for f in {" ".join(d + "/*" for d in dirs)}; do [ -f "$f" ] && [ -x "$f" ] || continue; '
+    # `find`, never a glob: macOS runs this under zsh, where one unmatched `<folder>/*` (an empty or a
+    # missing folder) ABORTS the whole command — every hand-placed binary in every folder vanished and
+    # the block read clean. -H follows a folder given as a symlink, as the glob did; symlinks inside
+    # are kept, so a link into an app bundle is still found and a Homebrew link is still skipped.
+    return (home + f'find -H {dirs} -mindepth 1 -maxdepth 1 ! -name ".*" \\( -type f -o -type l \\) 2>/dev/null | '
+            'while IFS= read -r f; do [ -f "$f" ] && [ -x "$f" ] || continue; '
             'case "$(readlink -f "$f" 2>/dev/null)" in /opt/homebrew/*|/usr/local/Cellar/*|/usr/local/Caskroom/*) ;; '
             '*) echo "$f";; esac; done')
 
@@ -411,13 +513,25 @@ def binaries_block(nodes, reach):
         rc, out, err = run_on(node, probe, timeout=120)
         if rc == 124:
             errs.append(f"{node['role']}: binary discovery timed out"); continue
-        found = sorted(l.strip() for l in out.splitlines() if l.strip())
+        home = next((l[len("#HOME="):].strip() for l in out.splitlines() if l.startswith("#HOME=")), "")
+        found = sorted(l.strip() for l in out.splitlines() if l.strip() and not l.startswith("#HOME="))
+        if rc != 0 and not found:
+            # a discovery that failed found nothing: reporting that as "all registered" — or every
+            # registered binary as MISSING — would be reporting what it could not read
+            detail = f" — {err.strip().splitlines()[-1][:100]}" if err.strip() else ""
+            errs.append(f"{node['role']}: binary discovery failed (exit {rc}){detail} — nothing was checked"); continue
+        # a registry path may be ~/… — discovery prints absolute paths, so resolve it in the node's home
+        mine = {}
+        for (role, path), row in reg.items():
+            if role == node["role"]:
+                full = home.rstrip("/") + "/" + path[2:] if path.startswith("~/") and home else path
+                mine[full] = (path, row)
         for path in found:
-            if (node["role"], path) not in reg:
+            if path not in mine:
                 lines.append(f"  UNREGISTERED  {node['role']}: {path} — add it to {os.path.basename(BINARIES_CONF)}")
                 count += 1
                 continue
-            kind, source, rx = reg[(node["role"], path)]
+            kind, source, rx = mine[path][1]
             if kind != "upstream":
                 continue
             _, cur, _ = run_on(node, f"strings {shlex.quote(path)} 2>/dev/null | grep -oE {shlex.quote(rx)} | sort -u | tail -1")
@@ -426,22 +540,27 @@ def binaries_block(nodes, reach):
                 latest = github_latest(source)
             except Exception as e:
                 errs.append(f"{os.path.basename(path)}: upstream lookup failed ({type(e).__name__})"); continue
+            if not latest:                       # an answer with no release in it is not "current"
+                errs.append(f"{os.path.basename(path)}: upstream lookup for {source} returned no release tag"
+                            " — not checked"); continue
             if not cur:
                 lines.append(f"  UNREADABLE  {node['role']}: {path} — installed version unreadable; latest {latest}")
                 count += 1
-            elif latest and cur != latest:
+            elif cur != latest:
                 lines.append(f"  {node['role']}: {os.path.basename(path)} {cur} -> {latest}   ({source})")
                 count += 1
-        for (role, path) in reg:
-            if role == node["role"] and path not in found:
-                lines.append(f"  MISSING     {role}: {path} — registered but not found (removed? then unregister it)")
+        for full, (path, _) in mine.items():
+            if full not in found:
+                lines.append(f"  MISSING     {node['role']}: {path} — registered but not found (removed? then unregister it)")
                 count += 1
-    if not lines:
+    if not lines and not errs:              # never "current" beside a lookup that could not answer
         lines.append("  every hand-placed binary is registered and current")
     return lines, count, errs
 
 def decisions_block():
-    """(lines, count, errs): recorded update decisions, and any whose revisit date has passed."""
+    """(lines, count, errs): recorded update decisions, any whose revisit date has passed, and any hold
+    with NO revisit date. `-` is accepted (a finding, not an error) but listed every run: a hold with no
+    date is one nobody revisits. `self-updating` rows are exempt — there is nothing to revisit."""
     if not os.path.isfile(DECISIONS_CONF):
         return ["  none recorded"], 0, []
     rows, errs = read_conf(DECISIONS_CONF, 5)
@@ -452,7 +571,12 @@ def decisions_block():
             errs.append(f"{os.path.basename(DECISIONS_CONF)}: revisit {revisit!r} for {item} is not YYYY-MM-DD or -")
             continue
         by_kind.setdefault(kind, []).append(f"{role}:{item}")
-        if revisit != "-" and revisit <= today:
+        if revisit == "-":
+            if kind.lower() != "self-updating":
+                lines.append(f"  NO REVISIT DATE  {role}: {item} ({kind}) — give it a YYYY-MM-DD; a hold with no"
+                             " date is one nobody revisits")
+                count += 1
+        elif revisit <= today:
             lines.append(f"  REVISIT DUE  {role}: {item} ({kind}, set for {revisit}) — {reason[:90]}")
             count += 1
     for kind in sorted(by_kind):
@@ -466,6 +590,8 @@ OSV_URL = "https://api.osv.dev/v1/query"
 # Known positives: an old version with published vulnerabilities. A canary that stops returning a hit
 # means its source changed shape or went away — that source is UNKNOWN, never "nothing found".
 CANARY = {"PyPI": ("requests", "2.19.0"), "OSV": ("npm", "lodash", "4.17.15")}
+# One `apt list --upgradable` row: pkg/suite[,suite…] new-version arch [upgradable from: old-version]
+APT_LINE = re.compile(r"^([^/\s]+)/(\S+)\s+(\S+)\s+\S+\s+\[upgradable from: ([^\]]+)\]")
 SECURITY_SOURCE = {"apt": "apt", "uvtool": "PyPI", "pipx": "PyPI", "npm": "npm"}   # method -> source
 NO_SIGNAL_NAMES = {"brew": "Homebrew", "softwareupdate": "macOS softwareupdate", "winget": "winget",
                    "manual": "manual updates"}
@@ -565,21 +691,43 @@ def security_scan(nodes, reach):
             # match ANY -security suite, not one release's name, or the next release switches this off
             _, src, _ = run_on(node, "grep -rhE '^(Suites:.*[a-z]+-security|deb .*[a-z]+-security)' "
                                      "/etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null")
-            if not src.strip():
+            node_ok = bool(src.strip())
+            if not node_ok:
                 unknown("apt", f"{role}: no -security suite in its apt sources")
-            rc, out, err = run_on(node, "apt list --upgradable")
-            failed = method_failed("apt", rc, err)
-            if failed:
-                unknown("apt", f"{role}: {failed}")
-            elif signal.get("apt") == "ok":
-                checked.add((role, "apt"))
-                for line in out.splitlines():
-                    m = re.match(r"^([^/\s]+)/(\S+)\s+(\S+)\s+\S+\s+\[upgradable from: ([^\]]+)\]", line.strip())
-                    if m:
+            else:
+                # CANARY (a known positive, every run): the security suite's INDEX is in apt's cache.
+                # Configured is not enough — a suite whose index never arrived (an `apt-get update` that
+                # keeps failing) flags nothing, and looks exactly like a quiet week.
+                rc, pol, _ = run_on(node, "apt-cache policy")
+                if not re.search(r"(?m)^\s*release\s.*\b[an]=[^,\s]+-security(?:,|\s|$)", pol):
+                    node_ok = False
+                    unknown("apt", f"security flagging broken for apt ({role}: apt's cache holds no -security "
+                                   f"index{'' if rc == 0 else f', apt-cache exit {rc}'} — has apt-get update fetched it?)")
+            if node_ok:
+                rc, out, err = run_on(node, "apt list --upgradable")
+                failed = method_failed("apt", rc, err)
+                if failed:
+                    unknown("apt", f"{role}: {failed}")
+                else:
+                    # every line must parse: a line the pattern misses was silently dropped, so an
+                    # output that changed shape read as "no security updates"
+                    unread = []
+                    for line in out.splitlines():
+                        t = line.strip()
+                        if not t or t.startswith(("Listing", "WARNING:")):
+                            continue
+                        m = APT_LINE.match(t)
+                        if not m:
+                            unread.append(t); continue
                         pkg, suites, new, old = m.groups()
                         sec = [x for x in suites.split(",") if x.endswith("-security")]
                         if sec:
                             items.append(_item(role, "apt", pkg, old, new, f"from the security suite ({sec[0]})"))
+                    if unread:
+                        unknown("apt", f"security flagging broken for apt ({role}: {len(unread)} line(s) of "
+                                       f"`apt list --upgradable` it cannot read, e.g. {unread[0][:60]!r})")
+                    else:
+                        checked.add((role, "apt"))
 
         pypi_methods = [m for m in mine if SECURITY_SOURCE[m] == "PyPI"]
         if pypi_methods:
@@ -765,19 +913,36 @@ def security_digest_block(scan):
     return lines, len(scan["items"]), errs
 
 
-def main():
+def refresh_line(asked, refreshed):
+    """The digest header's word on the indexes — from what the refresh DID, not from the flag."""
+    if not asked:
+        return "Indexes NOT refreshed (run with --refresh for exact counts)."
+    bad = [f"{r} {m}" for (r, m), e in refreshed.items() if e]
+    good = [f"{r} {m}" for (r, m), e in refreshed.items() if not e]
+    if bad:
+        return (f"Package index refresh FAILED on: {', '.join(bad)} — their counts come from the old index."
+                + (f" Refreshed: {', '.join(good)}." if good else ""))
+    if good:
+        return f"Package indexes were refreshed ({', '.join(good)})."
+    return "--refresh: no reachable node checks brew or apt, so no index was refreshed."
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=os.environ.get("FLEET_NODES", DEFAULT_CONFIG))
     ap.add_argument("--mailer", default=os.environ.get("FLEET_MAILER", os.path.expanduser("~/.local/bin/fleet-mail")))
-    ap.add_argument("--refresh", action="store_true", help="refresh package indexes first (brew/apt update)")
+    ap.add_argument("--refresh", action="store_true",
+                    help="update the brew/apt package indexes first (brew update, sudo -n apt-get update)")
     ap.add_argument("--always", action="store_true", help="email even when nothing is outdated")
     ap.add_argument("--dry-run", action="store_true", help="print the digest; do not email")
     ap.add_argument("--security", action="store_true",
                     help="daily mode: only the security classifiers; alert on NEW items; no digest")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
 
     nodes, conf_errs = load_nodes(a.config)
     reach = {n["role"]: reachable(n) for n in nodes}
+    # refresh FIRST: the security scan and the update lists must read the same index
+    refreshed = refresh_indexes(nodes, reach) if a.refresh else {}
     scan = security_scan(nodes, reach)
     if a.security:
         return security_run(scan, a.mailer, a.dry_run)
@@ -798,14 +963,16 @@ def main():
                           "  not an error (a laptop asleep, a node offline) — it is checked when it answers")
             summary.append(f"{node['role']} skipped")
             continue
-        lines, cnt, errs = check_node(node, a.refresh)
+        lines, cnt, errs = check_node(node, a.refresh, refreshed)
         any_updates = any_updates or cnt > 0
         any_errs = any_errs or bool(errs)
-        tag = f"{cnt} update(s)" if cnt else ("ERROR" if errs else "current")
+        unchecked = node_status(node)          # MANUAL / NOT CHECKED: never "current", never "ok"
+        quiet, word = (unchecked, unchecked.split(" (")[0].replace(" ", "-")) if unchecked else ("current", "ok")
+        tag = f"{cnt} update(s)" if cnt else ("ERROR" if errs else quiet)
         body = [f"== {node['role']} ({node['os']}) — {tag} =="]
         body += [f"  {e}  ⚠" for e in errs] + lines
         blocks.append("\n".join(body))
-        summary.append(f"{node['role']} {cnt if cnt else ('ERR' if errs else 'ok')}")
+        summary.append(f"{node['role']} {cnt if cnt else ('ERR' if errs else word)}")
 
     # Coverage reconciliation — what is installed that nothing is watching.
     # Deliberately a separate pass: the per-node blocks above answer "is anything
@@ -842,7 +1009,7 @@ def main():
     dec_lines, dec_count, dec_errs = decisions_block()
     any_updates = any_updates or dec_count > 0
     any_errs = any_errs or bool(dec_errs)
-    tag = f"{dec_count} due for review" if dec_count else ("ERROR" if dec_errs else "none due")
+    tag = f"{dec_count} due for review or undated" if dec_count else ("ERROR" if dec_errs else "none due")
     blocks.append("\n".join([f"== Update decisions ({os.path.basename(DECISIONS_CONF)}) — {tag} =="]
                              + dec_lines + [f"  {e}  ⚠" for e in dec_errs]))
     summary.append(f"coverage {rec_count if rec_count else ('ERR' if rec_errs else 'ok')}")
@@ -851,12 +1018,13 @@ def main():
     header = (f"Fleet update digest — {stamp}\n"
               f"Summary — {' | '.join(summary)}\n"
               f"Notify-only: nothing was upgraded. Run the per-node upgrades from your update runbook (guide E10).\n"
-              + ("Package indexes were refreshed.\n" if a.refresh else "Indexes NOT refreshed (run with --refresh for exact counts).\n"))
+              + refresh_line(a.refresh, refreshed) + "\n")
     digest = header + "\n" + "\n\n".join(blocks) + "\n"
 
     # fold the pinned-container-image check in — containers are invisible to brew/npm/apt, so a
     # version-pinned image rots silently until someone spots a banner in the app's own UI
-    # Exit 1 = updates (or an unregistered stack); exit 2 = a check FAILED — an error, never "no updates".
+    # Exit 1 = updates, an unregistered stack, or a pin whose revisit date is missing or past; exit 2 = a
+    # check FAILED — an error, never "no updates".
     container_updates = container_errs = False
     cc = os.path.expanduser("~/.local/bin/fleet-container-check")
     if os.path.exists(cc):
@@ -866,7 +1034,8 @@ def main():
             container_errs = cr.returncode not in (0, 1)
             digest += "\n\n" + "=" * 56 + "\n" + (cr.stdout or "(no container output)")
             if container_errs:
-                digest += f"\n  ⚠ container check exited {cr.returncode}: {(cr.stderr or '').strip()[:200]}\n"
+                why = (cr.stderr or "").strip()[:200] or "(nothing on stderr — see its output above)"
+                digest += f"\n  ⚠ container check exited {cr.returncode}: {why}\n"
         except Exception as e:
             container_errs = True
             digest += f"\n\n(container image check failed to run: {e})\n"

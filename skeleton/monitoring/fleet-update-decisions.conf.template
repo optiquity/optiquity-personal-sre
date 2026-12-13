@@ -7,8 +7,10 @@
 #
 #   role | item | decision | reason | revisit
 #     decision   your word for it: frozen · declined · self-updating · pinned · retiring …
-#     revisit    YYYY-MM-DD, or - for "no date" (use sparingly: a decision with no revisit date is
-#                one nobody will revisit)
+#     revisit    YYYY-MM-DD. A hold carries a revisit date. `-` (no date) is accepted, but on any
+#                decision other than `self-updating` it is listed in every digest as NO REVISIT DATE
+#                (a finding, not an error): a hold with no date is one nobody revisits. A
+#                self-updating app has nothing to revisit, so `-` is fine there.
 #
 # A row with the wrong number of fields, or a revisit that isn't a date or -, is REPORTED.
 

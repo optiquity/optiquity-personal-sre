@@ -12,7 +12,8 @@ FAKE mailer. The fake calls the REAL fleet-mail with --dry-run, so each subject 
 is built and validated by the real code — then records what it was asked to send, and can be
 told to fail (FAKE_MAIL_RC) to prove a failed send is retried rather than forgotten.
 """
-import base64, contextlib, datetime, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, textwrap, time, unittest, urllib.error
+import base64, contextlib, datetime, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile, textwrap, time, unittest, urllib.error, urllib.request
+from unittest import mock
 from importlib.machinery import SourceFileLoader
 
 sys.dont_write_bytecode = True
@@ -905,36 +906,89 @@ class UpdateCheckRegistry(unittest.TestCase):
         self.assertRegex("brew=" + r.stdout, r"^brew=2\b", "the count must be parseable as the probe emits it")
 
     def test_brew_warnings_are_reported_not_discarded(self):
-        """Homebrew 7 IGNORES formulae from an untrusted tap and says so only on stderr."""
+        """Homebrew 7 IGNORES formulae from an untrusted tap and says so only on stderr — read from each
+        list's own stderr, and said once even when both lists repeat it."""
         uc = self.uc
-        out = "==F==\nfoo (1.0) < 1.1\n==C==\nsome-app\n==W==\n" + BREW_UNTRUSTED
-        uc.run_on = lambda node, cmd, timeout=300: (0, out, "")
+        uc.run_on = lambda node, cmd, timeout=300: ((0, "foo (1.0) < 1.1", BREW_UNTRUSTED) if "--formula" in cmd
+                                                    else (0, "some-app", BREW_UNTRUSTED))
         lines, count, errs = uc.check_node(self.node(["brew"], os_="macos"), False)
         self.assertEqual(count, 2, "the warning text is not counted as updates")
         self.assertEqual(len(errs), 1, errs)
         self.assertIn("IGNORING 2 untrusted tap(s) (example/tools, another/tap)", errs[0])
 
-    def test_brew_warning_probe_keeps_stdout_out_of_the_pipe(self):
-        """Run the REAL brew command line against a fake brew. Without the subshell, zsh's MULTIOS also
-        copies stdout into the warnings pipe (bash has no MULTIOS, so only zsh can catch that)."""
-        uc = self.uc
-        seen = []
-        uc.run_on = lambda node, cmd, timeout=300: seen.append(cmd) or (0, "==F==\n==C==\n==W==\n", "")
-        uc.check_node(self.node(["brew"], os_="macos"), False)
+    # A fake Homebrew for the REAL command lines: it refuses to run without HOMEBREW_NO_AUTO_UPDATE=1
+    # (the run that would update the index), and $FAKE_BREW picks how it fails.
+    FAKE_BREW = textwrap.dedent("""\
+        #!/bin/sh
+        [ "$HOMEBREW_NO_AUTO_UPDATE" = 1 ] || { echo "==> Auto-updating Homebrew..." >&2; exit 9; }
+        case "$FAKE_BREW:$*" in
+          all-fail:*)            echo "brew.sh: line 1: permission denied" >&2; exit 1;;
+          cask-fails:*--cask*)   echo "Error: Cask 'some-app' is unreadable" >&2; exit 1;;
+          update-fails:update)   echo "fatal: could not reach the tap" >&2; exit 1;;
+          *:update)              exit 0;;
+          *:"list --formula")    printf 'git\\njq\\n';;
+          warn:*--formula*)      echo 'pkg (1.0) < 1.1'; echo 'Warning: careful' >&2;;
+          *:*--formula*)         echo 'pkg (1.0) < 1.1';;
+        esac
+        """)
+
+    def real_shells(self, tool, script, **env):
+        """[(shell, run_on)] — run_on runs the REAL command line in that real shell, with a fake `tool`
+        first on PATH. zsh -f: the user's startup files may put the REAL tool first, ahead of the fake."""
         bindir = os.path.join(self.tmp, "bin")
-        os.makedirs(bindir)
-        write(os.path.join(bindir, "brew"), "#!/bin/sh\necho 'pkg (1.0) < 1.1'\necho 'Warning: careful' >&2\n")
-        os.chmod(os.path.join(bindir, "brew"), 0o755)
-        env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"])
+        os.makedirs(bindir, exist_ok=True)
+        write(os.path.join(bindir, tool), script)
+        os.chmod(os.path.join(bindir, tool), 0o755)
+        e = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], **env)
+        def runner(shell):
+            def run_on(node, cmd, timeout=300):
+                argv = [shell, "-f", "-c", cmd] if shell == "zsh" else [shell, "-c", cmd]
+                p = subprocess.run(argv, capture_output=True, text=True, env=e, stdin=subprocess.DEVNULL, timeout=60)
+                return p.returncode, p.stdout.strip(), p.stderr.strip()
+            return run_on
         shells = [sh for sh in ("zsh", "bash") if shutil.which(sh)]
         self.assertTrue(shells)
-        for shell in shells:
-            # zsh -f: the user's zsh startup files may put the REAL brew first on PATH, ahead of the fake
-            argv = [shell, "-f", "-c", seen[0]] if shell == "zsh" else [shell, "-c", seen[0]]
-            r = subprocess.run(argv, capture_output=True, text=True, env=env)
-            warn = r.stdout.split("==W==")[1]
-            self.assertIn("Warning: careful", warn, shell)
-            self.assertNotIn("pkg (1.0)", warn, f"{shell}: stdout leaked into the warnings section")
+        return [(sh, runner(sh)) for sh in shells]
+
+    def test_brew_warning_probe_keeps_stdout_out_of_the_pipe(self):
+        """The REAL brew command lines, in zsh and bash: the outdated list and Homebrew's warnings arrive
+        apart (each list is its own command now, so stdout never meets the warnings)."""
+        for shell, run_on in self.real_shells("brew", self.FAKE_BREW, FAKE_BREW="warn"):
+            with self.subTest(shell=shell):
+                self.uc.run_on = run_on
+                lines, count, errs = self.uc.check_node(self.node(["brew"], os_="macos"), False)
+                self.assertEqual(count, 1, (lines, errs))
+                self.assertEqual(errs, ["brew: Warning: careful"], f"{shell}: stdout leaked into the warnings")
+
+    def test_each_brew_list_has_its_own_status_and_a_failed_run_is_never_current(self):
+        """A failed cask list, and a brew that fails with a message not starting "Error:", both read
+        "current — nothing outdated" when the check was one command answered by its last stage."""
+        for shell, run_on in self.real_shells("brew", self.FAKE_BREW, FAKE_BREW="cask-fails"):
+            with self.subTest(shell=shell, case="cask list fails"):
+                self.uc.run_on = run_on
+                lines, count, errs = self.uc.check_node(self.node(["brew"], os_="macos"), False)
+                self.assertNotIn("current — nothing outdated", lines)
+                self.assertEqual(count, 1, "the formula list that worked is still reported")
+                self.assertTrue(any(e.startswith("brew casks: check failed (exit 1)") and "unreadable" in e
+                                    for e in errs), errs)
+        for shell, run_on in self.real_shells("brew", self.FAKE_BREW, FAKE_BREW="all-fail"):
+            with self.subTest(shell=shell, case="every call fails"):
+                self.uc.run_on = run_on
+                lines, count, errs = self.uc.check_node(self.node(["brew"], os_="macos"), False)
+                self.assertNotIn("current — nothing outdated", lines)
+                self.assertEqual(len(errs), 2, errs)                # formulae AND casks, each its own
+                self.assertTrue(all("permission denied" in e for e in errs), errs)
+
+    def test_every_brew_call_skips_homebrews_auto_update(self):
+        """Without HOMEBREW_NO_AUTO_UPDATE=1 a brew command may update the index first: the fake refuses."""
+        for shell, run_on in self.real_shells("brew", self.FAKE_BREW):
+            with self.subTest(shell=shell):
+                self.uc.run_on = run_on
+                for refresh in (False, True):
+                    lines, count, errs = self.uc.check_node(self.node(["brew"], os_="macos"), refresh)
+                    self.assertEqual((count, errs), (1, []), (refresh, lines))
+                out = run_on(None, self.uc.METHOD_PROBES["brew"])[1]
+                self.assertRegex("brew=" + out, r"^brew=2\b", "the discovery probe's brew call too")
 
     def test_a_failed_method_is_never_current(self):
         """An absent tool, a refused flag and a node with nothing outdated used to look the same."""
@@ -954,6 +1008,68 @@ class UpdateCheckRegistry(unittest.TestCase):
         uc.run_on = lambda node, cmd, timeout=300: (1, "Package  Current  Wanted  Latest\nfoo  1.0  1.1  1.1\n", "")
         lines, count, errs = uc.check_node(self.node(["npm"]), False)
         self.assertEqual((count, errs), (1, []))
+
+    def test_npm_registry_failure_is_an_error_not_outdated(self):
+        """npm exits 1 on every error too: exit 1 with no table is a failure, never "outdated"."""
+        uc = self.uc
+        uc.run_on = lambda node, cmd, timeout=300: (1, "", "npm error code ECONNREFUSED")
+        lines, count, errs = uc.check_node(self.node(["npm"]), False)
+        self.assertEqual(errs, ["npm: check failed (exit 1) — npm error code ECONNREFUSED — nothing was checked"])
+        self.assertNotIn("current — nothing outdated", lines)
+
+    def test_one_macos_update_is_counted_once(self):
+        """softwareupdate prints a `* Label:` line AND a `Title:` line for each update."""
+        uc = self.uc
+        out = ("Software Update Tool\n\nFinding available software\n"
+               "Software Update found the following new or updated software:\n"
+               "* Label: macOS 99.0.1-ZZ999\n"
+               "\tTitle: macOS 99.0.1, Version: 99.0.1, Size: 1024KiB, Recommended: YES, Action: restart,\n")
+        uc.run_on = lambda node, cmd, timeout=300: (0, out, "")
+        lines, count, errs = uc.check_node(self.node(["softwareupdate"], os_="macos"), False)
+        self.assertEqual((count, errs), (1, []), lines)
+        self.assertTrue(any("Title: macOS 99.0.1" in l for l in lines), "the title is still shown")
+
+    def test_a_failed_pypi_lookup_is_an_error_not_an_update(self):
+        uc = self.uc
+        uc.run_on = lambda node, cmd, timeout=300: (0, "sometool v1.0.0\n- sometool\n", "")
+        def down(*a, **k):
+            raise urllib.error.URLError("unreachable")
+        uc.fetch_json = down
+        with mock.patch.object(urllib.request, "urlopen", down):        # and never the real network
+            lines, count, errs = uc.check_node(self.node(["uvtool"]), False)
+        self.assertEqual(count, 0, lines)
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("uvtool: PyPI lookup for sometool failed", errs[0])
+        self.assertNotIn("current — nothing outdated", lines)
+
+    def test_winget_refusal_or_an_answer_with_no_table_is_an_error(self):
+        """Over SSH winget can print "Access is denied" as text; only a table with exit 0, or its known
+        "no upgrades" message (whatever the exit code), is an answer."""
+        uc = self.uc
+        failures = {"refusal as text": (0, "Access is denied.", ""),
+                    "refusal after the cache note": (0, "Failed in attempting to update the source: winget\n"
+                                                        "Access is denied.", ""),
+                    "non-zero exit": (43, "", ""),
+                    "non-zero exit, with a table": (1, WINGET_FIXTURE, ""),
+                    "no table, no known message": (0, "Something unexpected happened", "")}
+        for case, answer in failures.items():
+            with self.subTest(case=case):
+                uc.run_on = lambda node, cmd, timeout=300, answer=answer: answer
+                lines, count, errs = uc.check_node(self.node(["winget"], os_="windows"), False)
+                self.assertEqual(len(errs), 1, errs)
+                self.assertNotIn("current — nothing outdated", lines)
+        uc.run_on = lambda node, cmd, timeout=300: (0, "No installed package found matching input criteria.", "")
+        self.assertEqual(uc.check_node(self.node(["winget"], os_="windows"), False),
+                         (["current — nothing outdated"], 0, []))
+        # Its exit code with that message is unverified and may be non-zero: the message decides, so a clean
+        # Windows node never reads ERROR every week (planted: rc != 0 checked before the message).
+        uc.run_on = lambda node, cmd, timeout=300: (-1978335212, "No installed package found matching input criteria.", "")
+        self.assertEqual(uc.check_node(self.node(["winget"], os_="windows"), False),
+                         (["current — nothing outdated"], 0, []))
+        uc.run_on = lambda node, cmd, timeout=300: (1, "No installed package found matching input criteria.\nAccess is denied.", "")
+        self.assertEqual(len(uc.check_node(self.node(["winget"], os_="windows"), False)[2]), 1)
+        uc.run_on = lambda node, cmd, timeout=300: (0, WINGET_FIXTURE, "")
+        self.assertEqual(uc.check_node(self.node(["winget"], os_="windows"), False)[1:], (2, []))
 
     def test_pipx_reads_outdated_without_short(self):
         """`pipx list --outdated --short` is refused (exit 1) — it failed on every run."""
@@ -1007,7 +1123,7 @@ class UpdateCheckRegistry(unittest.TestCase):
         probes run here, against a folder with a space in its name and one given as ~/."""
         uc = self.uc
         self.assertIn("find /usr/local/bin /opt -maxdepth 2", uc.binary_probe("linux"), "defaults unchanged")
-        self.assertIn("for f in /usr/local/bin/*;", uc.binary_probe("macos"), "defaults unchanged")
+        self.assertIn("find -H /usr/local/bin -mindepth 1", uc.binary_probe("macos"), "defaults unchanged")
         self.assertIsNone(uc.binary_probe("windows"))
         extra = os.path.join(self.tmp, "hand placed")
         home = os.path.join(self.tmp, "home2")
@@ -1017,14 +1133,19 @@ class UpdateCheckRegistry(unittest.TestCase):
             write(path, "#!/bin/sh\n")
             os.chmod(path, 0o755)
         write(os.path.join(extra, "notes.txt"), "not a program")
-        for os_ in ("macos", "linux"):
-            with self.subTest(os_=os_):
-                r = subprocess.run(["sh", "-c", uc.binary_probe(os_, [extra, "~/bin"])], capture_output=True,
+        # the shell production runs each probe in: zsh for macOS (run_on's `zsh -lc`), bash for Linux
+        for os_, shell in (("macos", "zsh"), ("macos", "sh"), ("linux", "bash")):
+            if not shutil.which(shell):
+                continue
+            with self.subTest(os_=os_, shell=shell):
+                argv = [shell, "-f", "-c"] if shell == "zsh" else [shell, "-c"]
+                r = subprocess.run(argv + [uc.binary_probe(os_, [extra, "~/bin"])], capture_output=True,
                                    text=True, env=dict(os.environ, HOME=home), stdin=subprocess.DEVNULL)
                 found = [l for l in r.stdout.splitlines() if l.startswith(self.tmp)]
                 self.assertIn(os.path.join(extra, "tool"), found, "a folder with a space must survive quoting")
                 self.assertIn(os.path.join(home, "bin", "mine"), found, "~/ resolves in the node's home")
                 self.assertNotIn(os.path.join(extra, "notes.txt"), found, "only executables")
+                self.assertIn(f"#HOME={home}", r.stdout.splitlines(), "the node's home, for ~/ registry rows")
         conf = os.path.join(self.tmp, "fleet-nodes.conf")
         write(conf, "gateway | gw | linux | apt | /usr/local/lib/x, ~/bin\nlaptop | lp | macos | brew\n"
                     "bad | b | linux | apt |\nworse | w | linux | apt | /x | extra\n")
@@ -1037,6 +1158,131 @@ class UpdateCheckRegistry(unittest.TestCase):
         uc.BINARIES_CONF = os.path.join(self.tmp, "none.conf")
         uc.binaries_block([nodes[0]], {"gateway": True})
         self.assertIn("/usr/local/lib/x", seen[0], "the node's extra folders reach its probe")
+
+    def test_macos_discovery_survives_empty_and_missing_folders_under_zsh(self):
+        """zsh aborts a whole command on one unmatched glob: an empty or missing folder in the list hid
+        every hand-placed binary in every folder, and the block read clean."""
+        uc = self.uc
+        full, empty = os.path.join(self.tmp, "full"), os.path.join(self.tmp, "empty")
+        os.makedirs(full)
+        os.makedirs(empty)
+        write(os.path.join(full, "tool"), "#!/bin/sh\n")
+        os.chmod(os.path.join(full, "tool"), 0o755)
+        probe = uc.binary_probe("macos", [empty, os.path.join(self.tmp, "missing"), full])
+        shells = [sh for sh in ("zsh", "bash", "sh") if shutil.which(sh)]
+        if sys.platform == "darwin":
+            self.assertIn("zsh", shells, "the shell production runs this probe in")
+        for shell in shells:
+            with self.subTest(shell=shell):
+                argv = [shell, "-f", "-c", probe] if shell == "zsh" else [shell, "-c", probe]
+                r = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                self.assertIn(os.path.join(full, "tool"), r.stdout.splitlines(), r.stderr)
+        # and a discovery that FAILED is an error — not "all registered", not every binary MISSING
+        reg = os.path.join(self.tmp, "fleet-binaries.conf")
+        write(reg, "laptop | /usr/local/bin/mine | local | - | -\n")
+        uc.BINARIES_CONF = reg
+        uc.run_on = lambda node, cmd, timeout=300: (1, "", "zsh:1: no matches found: /x/*")
+        lines, count, errs = uc.binaries_block([self.node(["brew"], os_="macos", role="laptop")], {"laptop": True})
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("laptop: binary discovery failed (exit 1)", errs[0])
+        self.assertNotIn("MISSING", "\n".join(lines))
+        self.assertEqual(count, 0)
+
+    def test_a_home_relative_registry_path_matches_discovery(self):
+        """Discovery prints absolute paths; a registry row written ~/bin/mine never matched, so the same
+        binary read UNREGISTERED and MISSING at once."""
+        uc = self.uc
+        reg = os.path.join(self.tmp, "fleet-binaries.conf")
+        write(reg, "laptop | ~/bin/mine | local | - | -\nlaptop | ~/bin/gone | local | - | -\n")
+        uc.BINARIES_CONF = reg
+        uc.run_on = lambda node, cmd, timeout=300: (0, "#HOME=/nodes/laptop\n/nodes/laptop/bin/mine\n", "")
+        lines, count, errs = uc.binaries_block([self.node(["brew"], os_="macos", role="laptop")], {"laptop": True})
+        text = "\n".join(lines)
+        self.assertNotIn("UNREGISTERED", text)
+        self.assertNotIn("MISSING     laptop: ~/bin/mine", text)
+        self.assertIn("MISSING     laptop: ~/bin/gone", text, "shown as registered")
+        self.assertEqual((count, errs), (1, []))
+
+    def test_an_upstream_answer_with_no_release_is_an_error(self):
+        uc = self.uc
+        reg = os.path.join(self.tmp, "fleet-binaries.conf")
+        write(reg, "gateway | /usr/local/bin/gatus | upstream | example/gatus | v5\\.[0-9]+\\.[0-9]+\n")
+        uc.BINARIES_CONF = reg
+        uc.run_on = lambda node, cmd, timeout=300: (0, "v5.36.0", "") if cmd.startswith("strings") else (0, "/usr/local/bin/gatus\n", "")
+        uc.github_latest = lambda repo: ""
+        lines, count, errs = uc.binaries_block([self.node(["apt"])], {"gateway": True})
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("returned no release tag", errs[0])
+        self.assertNotIn("registered and current", "\n".join(lines))
+
+    # ── main(), in-process: HOME, registries and state in the sandbox; the shell and network replaced ──
+    def run_main(self, conf_text, answers, *args):
+        """-> (rc, what it printed, the commands it ran, in order). run_on answers with the first key
+        found in the command; anything else answers (0, "", "")."""
+        uc = self.uc
+        conf = os.path.join(self.tmp, "fleet-nodes.conf")
+        write(conf, conf_text)
+        home = os.path.join(self.tmp, "home")
+        os.makedirs(home, exist_ok=True)
+        uc.BINARIES_CONF = os.path.join(self.tmp, "no-binaries.conf")
+        uc.DECISIONS_CONF = os.path.join(self.tmp, "no-decisions.conf")
+        uc.SECURITY_STATE = os.path.join(self.tmp, "security.state")
+        seen = []
+        def run_on(node, cmd, timeout=300):
+            seen.append(cmd)
+            return next((v for k, v in answers.items() if k in cmd), (0, "", ""))
+        uc.run_on = run_on
+        uc.fetch_json = lambda *a, **k: self.fail("no network in this test")
+        uc.github_latest = lambda repo: self.fail("no network in this test")
+        buf, old = io.StringIO(), os.environ.get("HOME")
+        os.environ["HOME"] = home                   # ~/.local/bin/fleet-container-check: the sandbox's, absent
+        try:
+            with contextlib.redirect_stdout(buf):
+                rc = uc.main(["--config", conf, "--dry-run", *args])
+        finally:
+            if old is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old
+        return rc, buf.getvalue(), seen
+
+    APT_OK = {"grep -rhE": (0, "deb http://deb.example.org/debian-security trixie-security main", ""),
+              "apt-cache policy": (0, " 500 http://deb.example.org/debian-security trixie-security/main amd64 Packages\n"
+                                      "     release v=13,o=Debian,a=stable-security,n=trixie-security,c=main,b=amd64\n", ""),
+              "apt list --upgradable": (0, "Listing...\n", "")}
+
+    def test_refresh_runs_before_the_security_scan(self):
+        """Both must read the same index: the scan used to read it BEFORE the refresh."""
+        rc, out, seen = self.run_main("gateway | local | linux | apt\n",
+                                      {"apt-get update": (0, "", ""), **self.APT_OK}, "--refresh")
+        refresh = next(i for i, c in enumerate(seen) if "apt-get update" in c)
+        first_read = next(i for i, c in enumerate(seen) if "apt list --upgradable" in c)
+        self.assertLess(refresh, first_read, seen)
+        self.assertIn("Package indexes were refreshed (gateway apt).", out)
+
+    def test_a_failed_refresh_is_an_error_and_the_header_says_so(self):
+        """`… >/dev/null 2>&1;` threw a failed refresh away, and the header still said "refreshed"."""
+        rc, out, seen = self.run_main("gateway | local | linux | apt\nlaptop | local | macos | brew\n",
+                                      {"apt-get update": (1, "", "sudo: a password is required"),
+                                       "brew update": (1, "", "fatal: could not reach the tap"), **self.APT_OK},
+                                      "--refresh")
+        self.assertTrue(any(c.startswith("sudo -n apt-get update") for c in seen),
+                        "sudo -n: over BatchMode SSH nobody can type a password")
+        self.assertIn("apt: --refresh FAILED (exit 1) — sudo: a password is required", out)
+        self.assertIn("brew: --refresh FAILED (exit 1) — fatal: could not reach the tap", out)
+        self.assertIn("Package index refresh FAILED on: gateway apt, laptop brew", out)
+        self.assertNotIn("Package indexes were refreshed", out)
+        self.assertIn("gateway ERR", out)
+
+    def test_a_manual_only_node_is_never_current_or_ok(self):
+        rc, out, _ = self.run_main("nas | local | synology | manual\nbox | local | linux | !apt,?gem\n", {})
+        self.assertIn("== nas (synology) — MANUAL (not checked) ==", out)
+        self.assertIn("== box (linux) — NOT CHECKED ==", out)
+        summary = next(l for l in out.splitlines() if l.startswith("Summary — "))
+        self.assertIn("nas MANUAL", summary)
+        self.assertIn("box NOT-CHECKED", summary)
+        self.assertNotIn("nas ok", summary)
+        self.assertNotIn("current — nothing outdated", out)
 
     def test_decisions(self):
         uc = self.uc
@@ -1051,6 +1297,18 @@ class UpdateCheckRegistry(unittest.TestCase):
         self.assertNotIn("REVISIT DUE  laptop: editor", text)
         self.assertEqual(count, 1)
         self.assertEqual(len(errs), 1, "a date that isn't YYYY-MM-DD is reported")
+
+    def test_a_hold_with_no_revisit_date_is_listed_not_an_error(self):
+        uc = self.uc
+        dec = os.path.join(self.tmp, "fleet-update-decisions.conf")
+        write(dec, "gateway | old-db | frozen | major migrates the schema | -\n"
+                   "laptop | editor | self-updating | updates itself | -\n")
+        uc.DECISIONS_CONF = dec
+        lines, count, errs = uc.decisions_block()
+        text = "\n".join(lines)
+        self.assertIn("NO REVISIT DATE  gateway: old-db (frozen)", text)
+        self.assertNotIn("NO REVISIT DATE  laptop: editor", text, "self-updating rows are exempt")
+        self.assertEqual((count, errs), (1, []), "a finding, not an error that blocks the run")
 
 
 class SecurityFlagging(Sandbox):
@@ -1095,15 +1353,41 @@ class SecurityFlagging(Sandbox):
                 sources = f"deb http://deb.example.org/debian-security {suite} main"
                 apt = ("Listing...\n" f"openssl/{suite} 3.0.2 amd64 [upgradable from: 3.0.1]\n"
                        "curl/stable 8.2 amd64 [upgradable from: 8.1]\n")
-                def run_on(node, cmd, timeout=300, sources=sources, apt=apt):
+                policy = (f" 500 http://deb.example.org/debian-security {suite}/main amd64 Packages\n"
+                          f"     release o=Debian,a={suite},n={suite.split('-')[0]},c=main,b=amd64\n")
+                def run_on(node, cmd, timeout=300, sources=sources, apt=apt, policy=policy):
                     if cmd.startswith("grep -rhE"):      # apply the command's OWN pattern to the sources file
                         pattern = cmd.split("'")[1]
                         return (0, sources, "") if re.search(pattern, sources, re.M) else (1, "", "")
+                    if cmd == "apt-cache policy":
+                        return 0, policy, ""
                     return (0, apt, "") if "apt list" in cmd else (127, "", "")
                 self.uc.run_on = run_on
                 scan = self.uc.security_scan([self.node(["apt"])], {"gw": True})
                 self.assertEqual(scan["signal"]["apt"], "ok", scan["signal"])
                 self.assertEqual([i["pkg"] for i in scan["items"]], ["openssl"])
+
+    APT_SOURCES = "deb http://deb.example.org/debian-security trixie-security main"
+    APT_POLICY = (" 500 http://deb.example.org/debian-security trixie-security/main amd64 Packages\n"
+                  "     release v=13,o=Debian,a=stable-security,n=trixie-security,c=main,b=amd64\n")
+
+    def test_apt_a_line_the_parser_cannot_read_is_unknown(self):
+        """A line the pattern missed was silently dropped: an output that changed shape read "ok"."""
+        self.shell({"grep -rhE": (0, self.APT_SOURCES, ""), "apt-cache policy": (0, self.APT_POLICY, ""),
+                    "apt list": (0, "Listing...\nopenssl/trixie-security 3.0.2 amd64 extra [upgradable from: 3.0.1]\n", "")})
+        scan = self.uc.security_scan([self.node(["apt"])], {"gw": True})
+        self.assertIn("security flagging broken for apt", scan["signal"]["apt"])
+        self.assertNotIn(("gw", "apt"), scan["checked"], "an unread answer must not prune the alert state")
+
+    def test_apt_canary_a_security_suite_whose_index_is_missing_is_unknown(self):
+        """Configured is not enough: a suite whose index never arrived flags nothing, every week."""
+        self.shell({"grep -rhE": (0, self.APT_SOURCES, ""),
+                    "apt-cache policy": (0, " 500 http://deb.example.org/debian trixie/main amd64 Packages\n"
+                                            "     release v=13,o=Debian,a=stable,n=trixie,c=main,b=amd64\n", ""),
+                    "apt list": (0, "Listing...\n", "")})
+        scan = self.uc.security_scan([self.node(["apt"])], {"gw": True})
+        self.assertIn("security flagging broken for apt", scan["signal"]["apt"])
+        self.assertIn("no -security index", scan["signal"]["apt"])
 
     def test_apt_without_a_security_suite_is_unknown(self):
         self.shell({"grep -rhE": (1, "", ""), "apt list": (0, "Listing...\n", "")})
@@ -1254,8 +1538,125 @@ class ContainerCheck(unittest.TestCase):
         self.assertEqual(rows["docker.io/library/mysql"]["pinned"], "LTS track, majors migrate the schema")
         self.assertFalse(rows["docker.io/library/python"]["outdated"], "floating tag")
         self.assertIn("error", rows["docker.io/example/broken"])
-        self.assertNotIn("docker.io/library/app", rows, "latest moves at pull time: skipped")
+        self.assertIn("not compared", rows["docker.io/library/app"]["unversioned"], "latest: listed, not compared")
         self.assertFalse(rows["ghcr.io/org/app"]["outdated"])
+
+    def test_hyphenated_variants_are_compared(self):
+        """Common, fully pinned tags whose variant has a hyphen never parsed, so they rotted unseen."""
+        cc = self.cc
+        self.assertEqual(cc.parse_tag("3.12.7-slim-bookworm"), ((3, 12, 7), "slim-bookworm", 3))
+        self.assertEqual(cc.parse_tag("20.18.0-bookworm-slim"), ((20, 18, 0), "bookworm-slim", 3))
+        self.assertEqual(cc.parse_tag("1.27.2-alpine-slim"), ((1, 27, 2), "alpine-slim", 3))
+        compose = os.path.join(self.tmp, "compose.yaml")
+        write(compose, "services:\n  py:\n    image: python:3.12.7-slim-bookworm\n"
+                       "  node:\n    image: node:20.18.0-bookworm-slim\n")
+        newer = {"library/python": "3.13.1-slim-bookworm", "library/node": "20.18.0-bookworm-slim"}
+        seen = []
+        def lookup(registry, repo, variant, parts):
+            seen.append(variant)
+            return newer[repo]
+        rows = {r["image"]: r for r in cc.scan(compose, set(), [], lookup=lookup)}
+        self.assertTrue(rows["docker.io/library/python"]["outdated"])
+        self.assertFalse(rows["docker.io/library/node"]["outdated"])
+        self.assertEqual(seen, ["slim-bookworm", "bookworm-slim"], "compared within the same variant")
+
+    def test_a_registry_with_no_tag_of_the_variant_is_an_error_not_ok(self):
+        """newest() found no candidate -> is_behind(tag, None) was False -> "[ok]", exit 0."""
+        cc = self.cc
+        compose = os.path.join(self.tmp, "compose.yaml")
+        write(compose, "services:\n  db:\n    image: postgres:16.4\n")
+        cc.tags_dockerhub = lambda repo: []                  # an empty or changed tag list
+        out, argv = io.StringIO(), sys.argv
+        try:
+            sys.argv = ["fleet-container-check", "--compose", compose]
+            with contextlib.redirect_stdout(out):
+                rc = cc.main()
+        finally:
+            sys.argv = argv
+        self.assertEqual(rc, 2, out.getvalue())
+        self.assertIn("check FAILED", out.getvalue())
+        self.assertNotIn("[ok]", out.getvalue())
+
+    def test_a_pin_ends_at_the_next_line_that_is_not_a_comment(self):
+        """A pin above a build-only service carried over to the next service's image, hiding its update."""
+        compose = os.path.join(self.tmp, "compose.yaml")
+        write(compose, "services:\n"
+                       "  builder:\n    # pin: LTS track, revisit 2999-01-01\n    build: .\n"
+                       "  web:\n    image: nginx:1.25.0\n"
+                       "  db:\n    # pin: LTS track, revisit 2999-01-01\n    # another comment\n    image: mysql:8.4\n")
+        rows = {r["image"]: r for r in self.cc.scan(compose, set(), [], lookup=lambda *a: "9.9.0" if a[1] == "library/mysql" else "1.29.0")}
+        self.assertIsNone(rows["docker.io/library/nginx"]["pinned"])
+        self.assertTrue(rows["docker.io/library/nginx"]["outdated"])
+        self.assertEqual(rows["docker.io/library/mysql"]["pinned"], "LTS track, revisit 2999-01-01",
+                         "a comment between the pin and its image is fine")
+
+    def test_floating_untagged_and_digest_images_are_listed_not_dropped(self):
+        cc = self.cc
+        self.assertEqual(cc.split_ref("postgres:16.4@sha256:" + "a" * 64), ("docker.io", "library/postgres", "16.4"))
+        self.assertEqual(cc.split_ref("ghcr.io/org/app@sha256:" + "b" * 64), ("ghcr.io", "org/app", ""))
+        compose = os.path.join(self.tmp, "compose.yaml")
+        write(compose, "services:\n"
+                       "  a:\n    image: app:latest\n"
+                       "  b:\n    image: redis\n"
+                       "  c:\n    image: ghcr.io/org/app@sha256:" + "b" * 64 + "\n"
+                       "  d:\n    image: example/svc:${SVC_TAG}\n"
+                       "  e:\n    image: postgres:16.4@sha256:" + "a" * 64 + "\n")
+        cc.newest = lambda registry, repo, variant, parts: "16.6"
+        out, argv = io.StringIO(), sys.argv
+        try:
+            sys.argv = ["fleet-container-check", "--compose", compose, "--json"]
+            with contextlib.redirect_stdout(out):
+                rc = cc.main()
+            doc = json.loads(out.getvalue())
+            sys.argv = ["fleet-container-check", "--compose", compose]
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cc.main()
+        finally:
+            sys.argv = argv
+        why = {r["image"]: r.get("unversioned", "") for r in doc["images"]}
+        self.assertIn("no version tag", why["docker.io/library/app"])
+        self.assertIn("untagged", why["docker.io/library/redis"])
+        self.assertIn("digest-pinned", why["ghcr.io/org/app"])
+        self.assertIn("variable", why["docker.io/example/svc"])
+        self.assertEqual(why["docker.io/library/postgres"], "", "a version tag with a digest is compared by its tag")
+        self.assertEqual(doc["counts"]["not_compared"], 4)
+        self.assertEqual(rc, 1, "postgres 16.4 -> 16.6 is an update; the unversioned rows are not errors")
+        self.assertIn("4 not compared (no version tag)", out.getvalue())
+        self.assertEqual(out.getvalue().count("— not compared"), 4)
+
+    def test_a_pin_carries_a_revisit_date(self):
+        cc = self.cc
+        compose = os.path.join(self.tmp, "compose.yaml")
+        write(compose, "services:\n"
+                       "  a:\n    # pin: LTS track\n    image: mysql:8.4\n"
+                       "  b:\n    # pin: LTS track, revisit 2000-01-01\n    image: postgres:16.4\n"
+                       "  c:\n    # pin: LTS track, revisit 2999-01-01\n    image: redis:7.2\n")
+        rows = {r["image"]: r for r in cc.scan(compose, set(), [], lookup=lambda *a: "99.0")}
+        self.assertTrue(rows["docker.io/library/mysql"].get("pin_no_revisit"), "the old form is accepted, and listed")
+        self.assertEqual(rows["docker.io/library/postgres"].get("pin_revisit_due"), "2000-01-01")
+        self.assertFalse(rows["docker.io/library/redis"].get("pin_no_revisit") or rows["docker.io/library/redis"].get("pin_revisit_due"))
+        self.assertFalse(any(r["outdated"] for r in rows.values()), "a pin still holds the update back")
+        cc.newest = lambda *a: "99.0"
+        out, argv = io.StringIO(), sys.argv
+        try:
+            sys.argv = ["fleet-container-check", "--compose", compose]
+            with contextlib.redirect_stdout(out):
+                rc = cc.main()
+        finally:
+            sys.argv = argv
+        self.assertEqual(rc, 1, "a pin to review is a finding, not an error")
+        self.assertIn("1 pin(s) due for review, 1 pin(s) with no revisit date", out.getvalue())
+
+    def test_docstrings_claim_only_what_the_tools_do(self):
+        """A floating tag is today's version only when pulled; non-version tags are listed, not skipped;
+        the update checker reads with Homebrew's auto-update off."""
+        self.assertNotIn("IS today's", self.cc.__doc__)
+        self.assertNotIn("are skipped", self.cc.__doc__)
+        self.assertIn("only when it is PULLED", self.cc.__doc__)
+        uc = load(os.path.join(TOOLS, "fleet-update-check"), "fleet_update_check_doc")
+        self.assertIn("HOMEBREW_NO_AUTO_UPDATE=1", uc.__doc__)
+        self.assertNotIn("--refresh also refreshes indexes first", uc.__doc__)
 
     def test_oci_anonymous_token_flow(self):
         cc = self.cc
@@ -1330,6 +1731,21 @@ class ContainerCheck(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("registered but MISSING", r.stdout)
 
+    def test_an_empty_registry_is_nothing_to_check_not_an_unexplained_error(self):
+        """A fleet with no containers got exit 2, with no reason, every week."""
+        cfg = os.path.join(self.tmp, ".config", "fleet-monitoring")
+        os.makedirs(cfg)
+        write(os.path.join(cfg, "fleet-composes.conf"), "# no containers on this fleet\n")
+        r = self.run_cc()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("no compose stack is registered", r.stdout)
+        # ... but with a stack discovered and not registered, it must not ALSO say there is nothing to check.
+        os.makedirs(os.path.join(self.tmp, "app"))
+        write(os.path.join(self.tmp, "app", "compose.yaml"), "services:\n  app:\n    image: nginx:1.25.0\n")
+        r = self.run_cc()
+        self.assertIn("UNREGISTERED", r.stdout)
+        self.assertNotIn("no container images to check", r.stdout)
+
 
 class UpdateCheckFoldsContainerErrors(Sandbox):
     def test_container_check_error_is_reported_not_swallowed(self):
@@ -1344,6 +1760,17 @@ class UpdateCheckFoldsContainerErrors(Sandbox):
         subj = self.mails()[0]["subject"]
         self.assertIn("check errors", subj, "exit 2 from the container check must surface as an error")
         self.assertIn("container check exited 2", self.mails()[0]["argv"][-1])
+
+    def test_a_container_error_with_nothing_on_stderr_still_says_where_to_look(self):
+        bindir = os.path.join(self.home, ".local", "bin")
+        os.makedirs(bindir)
+        write(os.path.join(bindir, "fleet-container-check"), "#!/bin/sh\necho '  [!]  registered but MISSING: x'\nexit 2\n")
+        os.chmod(os.path.join(bindir, "fleet-container-check"), 0o755)
+        conf = os.path.join(self.tmp, "fleet-nodes.conf")
+        write(conf, "# no nodes\n")
+        r = self.run_tool("fleet-update-check", "--config", conf)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("container check exited 2: (nothing on stderr — see its output above)", self.mails()[0]["argv"][-1])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -13,6 +13,7 @@
 #
 #   role | path | kind | source | version-regex
 #     role           the node's role, as in fleet-nodes.conf
+#     path           absolute, or ~/… for a path in that node's own home folder
 #     kind           upstream = tracked against <source>'s latest GitHub release
 #                    local    = your own script: no upstream, listed so it isn't "unregistered"
 #     source         <owner>/<repo> on GitHub, or - for local

@@ -14,24 +14,33 @@ deliberate but only contains what someone remembered to add; a glob self-extends
 absorbs scratch files. Together, forgetting to register a stack is a visible finding.
 
 WHICH TAGS: `image: repo:tag` pinned to a VERSION. Real tags carry variants — 5.13-apache,
-2.10-alpine, mysql-v2.19.0 — and a tag is only compared against tags with the SAME variant (-apache
-and -fpm are different images, not newer ones). `latest` and other non-version tags are skipped:
-they move at pull time. A SHORTER pin is a floating tag — `3.14-alpine` IS today's 3.14.x — so it is
-not reported as behind 3.14.7-alpine; a real minor bump (2.10 -> 2.11) still is.
+2.10-alpine, mysql-v2.19.0, 3.12.7-slim-bookworm — and a tag is only compared against tags with the
+SAME variant (-apache and -fpm are different images, not newer ones). `latest`, an untagged image, a
+digest-only pin (`@sha256:…`), a tag set from a variable and any other non-version tag cannot be
+compared: each is LISTED as "not compared" and counted, never silently dropped (a version tag that
+also carries a digest is compared by its tag). A SHORTER pin is a floating tag, so `3.14-alpine` is
+not reported as behind 3.14.7-alpine; a real minor bump (2.10 -> 2.11) still is. ⚠ A floating tag
+is today's 3.14.x only when it is PULLED: a container created from an image pulled months ago runs
+an older one. This tool compares tags, not running containers.
 
-INTENTIONAL PINS: a `# pin: <reason>` comment directly above an `image:` line records a deliberate
-pin (an LTS track, a compatibility floor). It is still listed, with the newest version, but not
-counted as an update — otherwise the digest nags weekly about a version you declined, and a nagging
-channel gets filtered to trash.
+INTENTIONAL PINS: a `# pin: <reason>, revisit YYYY-MM-DD` comment directly above an `image:` line (other
+comments may sit between; any other line ends it) records a deliberate pin (an LTS track, a
+compatibility floor). It is still listed, with the newest version, but not counted as an update —
+otherwise the digest nags weekly about a version you declined, and a nagging channel gets filtered to
+trash. A hold carries a revisit date: a pin whose date has passed is listed REVISIT DUE, and a pin
+with no `revisit YYYY-MM-DD` in it (still accepted) is listed as having no revisit date.
 
 REGISTRIES: Docker Hub (its API), and any OCI registry via the standard anonymous-token flow —
 ghcr.io, quay.io, lscr.io, your own. Read-only: it never pulls, never recreates.
 
 Usage: fleet-container-check [--compose PATH] [--json]
-Exit:  0 all current · 1 updates available, or a stack is unregistered · 2 a check failed or no
-       compose file found (errors take precedence — an unchecked image is not a current one)
+Exit:  0 all current (an empty registry with no stack discovered is 0, and says "nothing to check")
+       · 1 updates available, a stack is unregistered, or a pin's revisit date is missing or passed
+       · 2 a check failed (the registry could not be read, or listed no tag of the pinned variant),
+       a registered compose file is missing, or there is no registry file (errors take precedence —
+       an unchecked image is not a current one)
 """
-import argparse, glob, json, os, re, sys, urllib.error, urllib.parse, urllib.request
+import argparse, datetime, glob, json, os, re, sys, urllib.error, urllib.parse, urllib.request
 
 CONF_DIR = os.path.expanduser("~/.config/fleet-monitoring")
 REGISTRY_FILE = os.environ.get("FLEET_COMPOSES", os.path.join(CONF_DIR, "fleet-composes.conf"))
@@ -42,7 +51,7 @@ TAG_RE = re.compile(r"""
     (?:(?P<pre>[a-z][a-z0-9]*)-)?          # leading variant:  mysql-v2.19.0
     v?
     (?P<maj>\d+)(?:\.(?P<min>\d+))?(?:\.(?P<pat>\d+))?
-    (?:-(?P<post>[a-z][a-z0-9.]*))?        # trailing variant: 5.13-apache
+    (?:-(?P<post>[a-z][a-z0-9.]*(?:-[a-z0-9.]+)*))?   # trailing variant: 5.13-apache, 3.12.7-slim-bookworm
     $
     """, re.VERBOSE)
 
@@ -58,7 +67,9 @@ def parse_tag(tag):
 
 
 def split_ref(ref):
-    """image ref -> (registry, repository, tag). `caddy:2` -> ('docker.io', 'library/caddy', '2')."""
+    """image ref -> (registry, repository, tag). `caddy:2` -> ('docker.io', 'library/caddy', '2').
+    A digest (`@sha256:…`) is dropped here; scan() records that there was one."""
+    ref = ref.split("@", 1)[0]
     name, _, tag = ref.rpartition(":") if ":" in ref.rsplit("/", 1)[-1] else (ref, "", "")
     first, _, rest = name.partition("/")
     if rest and ("." in first or ":" in first or first == "localhost"):
@@ -131,9 +142,14 @@ def is_behind(current, latest):
     return not (cur[2] < new[2] and cur[0][:cur[2]] == new[0][:cur[2]])
 
 
-def scan(path, seen, rows, lookup=None):
-    """One compose file -> a row per pinned, version-tagged image (with `# pin:` honoured)."""
+REVISIT_RE = re.compile(r"\brevisit\s+(\d{4}-\d{2}-\d{2})\b")
+
+
+def scan(path, seen, rows, lookup=None, today=None):
+    """One compose file -> a row per image: compared when its tag is a version, otherwise listed as
+    "not compared" (never dropped), with `# pin:` and its revisit date honoured."""
     lookup = lookup or newest          # resolved at call time, so a test can replace it
+    today = today or datetime.date.today().isoformat()
     pin = None
     with open(path) as f:
         for line in f:
@@ -143,21 +159,44 @@ def scan(path, seen, rows, lookup=None):
                 continue
             m = re.match(r"\s*image:\s*[\"']?([^\"'\s]+)", line)
             if not m:
+                # a pin belongs to the image line DIRECTLY below it: any other line ends it, or a pin above
+                # a build-only service carried over to the next service's image and hid its update
+                if line.strip() and not line.lstrip().startswith("#"):
+                    pin = None
                 continue
-            registry, repo, tag = split_ref(m.group(1))
-            parsed = parse_tag(tag) if tag else None
-            ref = f"{registry}/{repo}:{tag}"
-            if not parsed or ref in seen:
+            raw = m.group(1)
+            registry, repo, tag = split_ref(raw)
+            digest = raw.split("@", 1)[1] if "@" in raw else ""
+            ref = f"{registry}/{repo}:{tag}" + (f"@{digest}" if digest else "")
+            if ref in seen:
                 pin = None
                 continue
             seen.add(ref)
             row = {"image": f"{registry}/{repo}", "current": tag, "file": path, "pinned": pin}
+            if pin:
+                rv = REVISIT_RE.search(pin)
+                if not rv:
+                    row["pin_no_revisit"] = True
+                elif rv.group(1) <= today:
+                    row["pin_revisit_due"] = rv.group(1)
+            parsed = parse_tag(tag) if tag and "$" not in raw else None
+            if not parsed:
+                why = ("tag set from a variable" if "$" in raw else "digest-pinned" if digest
+                       else "untagged (means latest)" if not tag else "no version tag")
+                row.update(latest=None, unversioned=f"{why} — not compared")
+                rows.append(row)
+                pin = None
+                continue
             try:
                 row["latest"] = lookup(registry, repo, parsed[1], parsed[2])
             except Exception as e:
                 row.update(latest=None, error=f"{type(e).__name__}: {str(e)[:60]}")
             else:
-                row["outdated"] = is_behind(tag, row["latest"]) and not pin
+                if row["latest"] is None:      # no candidate is not "current": nothing was compared
+                    row["error"] = (f"the registry listed no '{parsed[1] or 'plain'}' version tag "
+                                    "(empty or changed tag list) — not compared")
+                else:
+                    row["outdated"] = is_behind(tag, row["latest"]) and not pin
             rows.append(row)
             pin = None
     return rows
@@ -194,32 +233,51 @@ def main():
         scan(f, seen, rows)
     outdated = sum(1 for r in rows if r.get("outdated"))
     errors = [r for r in rows if r.get("error")]
-    rc = 2 if (errors or missing or not files) else (1 if (outdated or stray) else 0)
+    not_compared = [r for r in rows if r.get("unversioned")]
+    no_revisit = [r for r in rows if r.get("pin_no_revisit")]
+    revisit_due = [r for r in rows if r.get("pin_revisit_due")]
+    # every exit 2 prints its reason: a registry file that is missing, a registered file that is
+    # missing, or a failed check. An EMPTY registry (no containers here) is "nothing to check", not an
+    # error — an error every week, with no reason given, is a row that teaches you to skim.
+    rc = (2 if (errors or missing or problems)
+          else 1 if (outdated or stray or no_revisit or revisit_due) else 0)
 
     if a.json:
-        print(json.dumps({"images": rows, "unregistered": stray, "missing": missing,
-                          "problems": problems}, indent=2))
+        print(json.dumps({"images": rows, "unregistered": stray, "missing": missing, "problems": problems,
+                          "counts": {"outdated": outdated, "failed": len(errors),
+                                     "not_compared": len(not_compared),
+                                     "pins_without_revisit": len(no_revisit),
+                                     "pins_revisit_due": len(revisit_due)}}, indent=2))
         return rc
 
     for p in problems:
         print(f"  [!]  {p}")
     for f in missing:
         print(f"  [!]  registered but MISSING: {f}")
+    if not wanted and not problems and not stray:
+        print(f"  (no compose stack is registered in {REGISTRY_FILE} — no container images to check)")
     if stray:
         print("UNREGISTERED compose stack(s) — NOT being checked for updates:")
         for f in stray:
             print(f"  [!!] {f}\n       -> add it to {REGISTRY_FILE}")
         print()
     print(f"Pinned container images ({len(files)} stack(s)) — {outdated} update(s) available"
-          + (f", {len(errors)} check(s) FAILED" if errors else ""))
+          + (f", {len(errors)} check(s) FAILED" if errors else "")
+          + (f", {len(not_compared)} not compared (no version tag)" if not_compared else "")
+          + (f", {len(revisit_due)} pin(s) due for review" if revisit_due else "")
+          + (f", {len(no_revisit)} pin(s) with no revisit date" if no_revisit else ""))
     for r in rows:
+        due = (f" — REVISIT DUE (set for {r['pin_revisit_due']})" if r.get("pin_revisit_due")
+               else " — pin has no revisit date" if r.get("pin_no_revisit") else "")
         if r.get("error"):
             print(f"  [?]  {r['image']:42} {r['current']:14} check FAILED: {r['error']}")
+        elif r.get("unversioned"):
+            print(f"  [--] {r['image']:42} {r['current'] or '(none)':14} {r['unversioned']}{due}")
         elif r.get("outdated"):
             print(f"  [UP] {r['image']:42} {r['current']:14} -> {r['latest']}")
         elif r.get("pinned"):
             nv = f" (newest {r['latest']})" if r.get("latest") and r["latest"] != r["current"] else ""
-            print(f"  [PIN]{r['image']:42} {r['current']:14}{nv} — {r['pinned'][:58]}")
+            print(f"  [PIN]{r['image']:42} {r['current']:14}{nv} — {r['pinned'][:58]}{due}")
         else:
             print(f"  [ok] {r['image']:42} {r['current']:14}")
     if outdated:

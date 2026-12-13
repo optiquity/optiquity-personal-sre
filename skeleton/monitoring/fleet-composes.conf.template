@@ -5,7 +5,9 @@
 # ~/*/docker-compose.yml; override with $FLEET_COMPOSE_GLOB, colon-separated) reconciles against this
 # list and REPORTS any stack that exists but is not listed — so forgetting to register is a visible
 # finding in the weekly digest, never permanent silence. A listed file that no longer exists is
-# reported as MISSING.
+# reported as MISSING. No containers on this fleet? Remove every path (and keep no ~/*/compose.yaml for
+# discovery to find): the check then says "no container images to check" and exits 0, rather than an
+# error every week.
 
 ~/<stack>/compose.yaml
 # ~/<another-stack>/compose.yaml

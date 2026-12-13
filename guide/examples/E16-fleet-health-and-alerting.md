@@ -161,9 +161,11 @@ to a version tag — which is the *right* call for an appliance — **never move
 package manager sees it**. It quietly rots until someone happens to open the app and notice a "new
 version available" banner. Discovering updates by luck is not a strategy.
 
-`fleet-container-check` reads your compose file, finds version-pinned images (skipping `:latest`,
-which moves at pull time), asks the registry for newer semver, and reports — **read-only, it never
-pulls**. Folded into the weekly digest, so a stale image lands in the same email as everything else.
+`fleet-container-check` reads your compose file, finds version-pinned images, asks the registry for
+newer semver, and reports — **read-only, it never pulls**. An image on `:latest` or another non-version
+tag (or pinned by digest only) has no version to compare, so it is listed as *not compared* rather than
+silently dropped. Folded into the weekly digest, so a stale image lands in the same email as everything
+else.
 
 Updating one is a small, gated ritual, and the verification is the important half:
 
