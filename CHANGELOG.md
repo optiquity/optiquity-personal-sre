@@ -3,6 +3,32 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-13 — new lessons from verified work
+
+Text only (guide and platform pages); no tool changed. Each lesson says what was verified and what
+was not.
+- **Moving an existing install into a container** (C6): same version first, so nothing migrates and the move can
+  be undone; the database read only from the kernel that runs it; a restore rehearsal on a copy sealed off before it
+  starts, with every credential decrypted; checks that go red if the old install runs again or the port is
+  published beyond loopback.
+- **A one-way mirror into another service** (14): a first run that only reports; a guard before each write and a
+  re-read after; an implausible read holds every delete; each kind of item proven by a create, a replace and a
+  delete; a lock that guards the resource, not the command; missed runs counted in scheduled runs.
+- **After an automatic repair or migration, compare access settings with the backup** (E10): a repair step can
+  widen who may reach a tool.
+- **A value can change format mid-operation** (17): test fixtures captured in the live state, strict parsing, and
+  an alert that names the field and its raw value.
+- **Measure what you deliver, the way its reader will read it** (17): a separate reader for output files, an
+  emulation of the consuming app's import, and the source tool's own samples.
+- **An SD card with no wear figure** (Raspberry Pi): a state row and an event row, never one mixing both.
+- **Backing up a Mac to a NAS with Time Machine** (macOS): a backup-only account, the size limit in Time Machine,
+  and what every change of destination resets.
+- **Before moving a secret out of a container's environment, find every script reading it there** (06). The
+  recipe's status is updated: the first scheduled backup after the move has run.
+- **One standing maintainer for the public repo, and a queue for everyone else** (19).
+
+**Re-check your own repo** if you moved a container secret to a file: search your scripts for the variable's name.
+
 ## 2026-12-13 — eight new design questions (design templates 1.6)
 
 - **Design templates 1.6**, both forms, each question a lesson from a postmortem: say **what each constraint

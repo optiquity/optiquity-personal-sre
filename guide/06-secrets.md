@@ -145,7 +145,18 @@ only if you use Gatus's built-in email. Narrated in [E16](examples/E16-fleet-hea
 ### Recipe: a secret a *container* reads
 
 Values under a compose file's `environment:` show in `docker inspect`, and in the process's
-environment, which every child process inherits and which ends up pasted into diagnostics. So:
+environment, which every child process inherits and which ends up pasted into diagnostics.
+
+**First, find everything that reads the secret where it is now.** Scripts often take a database
+password straight from the container's environment with `docker exec`. Move the secret to a file and
+those scripts break, a nightly backup among them, and silently if nothing checks its result: a
+command run with `docker exec` gets the container's configured environment, not what its start
+script exported from a file (step 3). Search every script, unit and scheduled job for the variable's
+name before the move, and change them in the same step. In the source fleet the design pass
+(principle 15 in [03 · Governance rules](03-governance-rules.md)) found two such scripts, the
+nightly backup and the new-site generator, and the generator also wrote each new site with its
+secrets in the environment.
+Then:
 
 1. **Mount the secret as a read-only file.** Bind a host file to `/run/secrets/<name>`
    (`- ./secrets/<name>:/run/secrets/<name>:ro`), or use compose's own `secrets:` section, which
@@ -201,7 +212,7 @@ environment, which every child process inherits and which ends up pasted into di
    Prove the check by starting a throwaway container with a planted `TEST_PASSWORD=x` and watching
    it go red.
 
-**Seen working, with two parts not yet exercised.** In the source fleet this recipe now covers a
+**Seen working, with one part not yet exercised.** In the source fleet this recipe now covers a
 whole website stack of about a dozen containers: a database, the apps that use it, and their mesh
 sidecars. Each container was moved one at a time and checked by function, after a fresh backup
 whose restore was tested. That backup came first because the database is recreated under every app
@@ -210,11 +221,11 @@ that uses it. Since the move:
 - the database's health check carries no password;
 - the leak check went red on a planted container, named the variable without its value, and then
   sent the all-clear;
-- the backup, run by hand, reads the password from its file.
+- the backup reads the password from its file: run by hand first, then on its own schedule, every
+  part logging success.
 
-**Not yet exercised:** the first *scheduled* backup run after the move. Also untested: a mesh sidecar
-reading its auth key from the file. A sidecar with saved state never reads its key, so this is
-proven only when one loses that state.
+**Not yet exercised:** a mesh sidecar reading its auth key from the file. A sidecar with saved state
+never reads its key, so this is proven only when one loses that state.
 
 > `~/.zshenv` itself is a dotfile you may config-manage — but it should only ever *load* the
 > secrets file, never *contain* secrets. Keep the split: env file = values (git-ignored);

@@ -35,6 +35,15 @@ The single most important Pi-specific discipline. Reduce writes, and keep a rest
   ```
 - **Use a high-endurance card** for an always-on Pi (endurance-rated, not just fast), and accept the
   card is replaceable.
+- **Watch the card, knowing it reports no wear.** Linux shows a wear figure (`life_time`,
+  `pre_eol_info` under `/sys/block/mmcblk0/device/`) only for eMMC storage, never for an SD card, so
+  a check cannot warn before the card wears out; it can only see failure early. Use two rows,
+  because they behave differently: a **state** row, red while the root filesystem is mounted
+  read-only or ext4's persistent error count (`/sys/fs/ext4/<dev>/errors_count`) is above zero; and
+  an **event** row, red only for the run that finds new SD or I/O error lines in this boot's kernel
+  log. One row mixing both would stay red until the next reboot after a single transient error. If
+  the check cannot read the kernel log, it reports unknown, never green. *Both rows are green on a
+  healthy card and red on a planted defect; neither has met a failing card yet.*
 - **Back up *config*, not a full image.** A live `dd` image is heavy and inconsistent; the robust
   recovery is *reflash + restore configuration*. Back up the small stuff — your systemd units, the
   network/boot config, tuning files, and a **prefs snapshot of the mesh client** — to the fleet's

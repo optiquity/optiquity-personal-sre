@@ -35,6 +35,17 @@ Two things make that safe, and both have to be written down:
 - **The exception is in the rules, by name.** Left unwritten, a later session re-derives the default
   from principle 12 and refuses to maintain a repo it has in fact been writing all along.
 
+**Give it one standing maintainer, and a queue for everyone else.** When several sessions work in
+the private repo, each on its own project, "each publishes its own part" sounds fair and does not
+work: publishing is the last step of every project, and the last step is the one that slips. Under
+that arrangement the source fleet's public repo barely moved for weeks. Now one session maintains
+it. Any other session adds a row to a publish queue kept in the private repo: what is ready to
+publish, and where its private record is. The maintainer derives the public text and, before
+publishing, sends each live source session ([16 · Several sessions in one
+repo](16-multinode.md#several-sessions-in-one-repo)) the exact claims drawn from its work, to narrow
+or correct ([E19](examples/E19-agents-that-talk-to-each-other.md)). *Adopted recently: whether it
+keeps the public repo current is not shown yet.*
+
 ⚠ **Say plainly what the guard cannot catch.** It matches patterns: names, home paths, addresses,
 emails, secret and token shapes. It cannot see **identifying context**: a distinctive figure, a date,
 an unusual phrasing or a recognisable sequence of events can point at one person's setup with no

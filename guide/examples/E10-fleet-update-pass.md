@@ -80,6 +80,15 @@ Not everything should be updated the same way:
 - **Verify** after: services still up, tools resolve, a quick smoke test. For a container, check the
   app's own version, not the image tag: some images install the app into a volume once and never
   upgrade it ([C7](C7-container-runtime-stack.md)).
+- **After an automatic repair or migration, compare access settings with the backup.** A tool's own
+  repair command can widen access to make things work. In the source fleet, a chat bot's repair step
+  added a wildcard to its allowed-senders list, because a new release required one for the mode it
+  was in, so by its settings the bot would accept messages from anyone. The checks after each update
+  looked at health, not access, so nothing noticed until a later pass compared the settings with the
+  design and the backups taken before each pass. The fix was a different mode: an allow-list naming
+  the one permitted sender. After every repair or migration command, compare who may reach the tool,
+  and what it may run without asking, with the copy you took before. *Found by that comparison; the
+  allow-list is in place, but that a stranger's message is now refused has not been tested.*
 - **Before a major upgrade of a CMS that has a theme validator,** run it against your theme and tag the
   running image as a rollback before pulling the new one (done this way for one CMS in the source
   fleet). The fresh backup comes first, as before every upgrade ([rule 16](../03-governance-rules.md)).

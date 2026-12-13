@@ -239,6 +239,45 @@ What follows from it:
 
 The pipeline this protected is [C20 · A queue pipeline](C20-queue-pipeline.md).
 
+## Moving an existing install into a container
+
+A runtime first installed natively may later have to move into a container: some publish their
+newest releases only as images. Treat the move as its own change, never folded into an upgrade.
+
+- **Move on exactly the version you run.** A newer image puts an upgrade inside the move: two
+  possible causes for any failure, and once the new version's database migrations have run, the old
+  install may not open the data again. On the same version nothing migrates; check that the first
+  start's log says so (no version change, no migrations). The way back is then to stop the container
+  and start the old install on its data. Upgrade later, as its own step, after a fresh backup.
+- **Keep the database where only the container's kernel touches it.** A desktop container runtime
+  runs containers inside a VM. A SQLite database in a host folder mounted into the container is then
+  written from inside the VM while your backup and health checks read it from outside, and SQLite's
+  own documentation says its WAL mode needs every process using the database on the same host. Keep
+  it in a container volume instead, and let the backup and the checks read it through a small
+  companion container that mounts the same volume and has no network. Back it up there with SQLite's
+  own backup (`sqlite3 <db> ".backup <file>"`), never a copy of the live file, which can catch it
+  mid-write.
+- **Rehearse on a restored copy, sealed before it starts.** Restore the newest backup and the
+  encryption key into a scratch volume, on a network you have **proven** closed: from a throwaway
+  container on it, the host's SSH, your other machines and a DNS lookup of an outside name must all
+  fail. If any succeeds, give the copy no network at all. A copy that can reach out runs its
+  schedules as if it were the real one: polling, sending messages, writing to shared folders. Then
+  prove the key: export every credential decrypted to a file inside the copy, check that the command
+  succeeded, and delete the file unread. A copy that starts and lists its credentials has not shown
+  that it can decrypt them. Done this way, the rehearsal is also the restore test of the new backup
+  path ([17 · Monitoring](../17-monitoring.md#a-backup-you-have-not-restored-is-a-hypothesis)).
+- **Publish the port on loopback only** (`127.0.0.1:<port>:<port>`), and check what the old install
+  listened on first. In the source fleet the native install turned out to listen on every interface,
+  so its login page answered the whole local network; the move closed that.
+- **Make the old install's return loud.** Stop it in the same step that starts the container, and
+  move its data folder aside so a stray start finds nothing (a rollback moves it back first). Then
+  add two checks: red if the old install's process runs again (two copies would run every schedule
+  twice), and red if the container's port is published beyond loopback.
+
+*Done this way once in the source fleet: the sealed rehearsal (every credential decrypted) and the
+cutover on the same version were verified. The two new checks have gone red only on planted defects
+in tests, and the upgrade after the move has not run yet.*
+
 ## Maintenance — the ownership half
 
 - **Update deliberately, in a window.** Pin the image version; update on your cadence with a quick
@@ -264,6 +303,8 @@ The pipeline this protected is [C20 · A queue pipeline](C20-queue-pipeline.md).
   project — the container is the easy part.
 - **Stateful services need real backups** and **windowed, version-pinned updates** — reproducible
   ≠ backed up.
+- **Move first, upgrade second.** A move on the same version can be undone; a move with an upgrade
+  inside it may not be.
 - **A committed export is not a deployment.** Know whether your runtime has a draft/published split,
   treat publishing as its own step, and verify from the record of what actually ran — not from the
   file you edited.

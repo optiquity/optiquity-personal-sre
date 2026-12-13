@@ -35,6 +35,35 @@ AND it answered within a sane time
 That last clause matters more than it looks: a service degrading toward death usually gets slow
 before it stops. A latency ceiling catches it while you can still act.
 
+### Measure what you deliver, the way its reader will read it
+
+The same goes for a tool that produces files for another program to import: a converter, an
+exporter, a report builder. It can pass its own checks and still deliver the wrong thing. From one
+converter in the source fleet, built on an upstream tool, whose files a separate app imports:
+
+- **Measure the delivered file with a separate reader, never the producer's own report.** The
+  converter's reported figures came from its own measurement during processing, not from the written
+  file, and two tie-breaking rules, one used during processing and one at export, made them badly
+  wrong. A separate reader that opens only the output file now measures every file before delivery,
+  and the converter's self-test reads each output back.
+- **Test what the consuming app reads, not only what the file holds.** A file can follow its
+  format's rules exactly and still import wrong. The importing app truncated values instead of
+  rounding them, and sampled images at a different point than the format defines, so some values
+  came out wrong. Neither showed in the file. An emulation of the app's import arithmetic, in the
+  tests, now flags it before a person has to try the file.
+- **Test with the upstream tool's own sample files, not only the one file you built for.** The first
+  design assumed every input was a single piece, because the file it was built for was; most of the
+  upstream tool's own samples were not. The [design templates](../skeleton/design/RULES.md) ask this
+  now (1.6).
+- **Check a documented capability in the source before designing around it.** The upstream
+  documentation was wrong in three places: an install package that isn't on the package registry,
+  help text describing a file the tool doesn't write, and a format the README lists that the tool
+  produces on only one platform. The first design answer for that format rested on the README alone.
+
+*The first two checks were added after their defect reached the person using the converter; both
+now run in its tests. The single-piece assumption was caught before release, and each documentation
+error was confirmed against the upstream source or the package registry.*
+
 ## Liveness is not completion
 
 The rule above has a batch-job twin, and it is the one that will fool you. For a *service*, "up but
@@ -145,6 +174,23 @@ a check reads no longer exists, it can never go red again. That covers a workflo
 or whose live version stopped writing the marker the check reads. That is not a probe that couldn't
 answer this time; it is a probe with nothing left to ask. Report it as a failure, worded as
 blindness ([C20 · A queue pipeline](examples/C20-queue-pipeline.md)).
+
+**A value can change format in the middle of the operation you are watching.** Linux software
+RAID's `/sys/block/<md>/md/raid_disks` holds a plain number, except while a reshape changes the
+number of disks: then it reads `NEW (OLD)`, such as `6 (5)`. A reshape watcher whose parser required
+a plain number scored every reading unparseable from the moment the reshape began, and for hours
+stopped reading the per-drive SMART counters it existed for, early on, when a failing drive mattered
+most. Its alert said only
+*"unparseable (ssh exit 0)"*: the one thing it knew was that SSH worked. Three things would have
+caught it sooner:
+
+- **A test input for a state you have never seen is a belief.** Capture a fixture from the live
+  system *in* that state as soon as you can (here, the reshape's first minutes) and test the parser
+  on it.
+- **Parse strictly, accepting only what you can prove.** The fix takes the `NEW` value and nothing
+  looser, and the old parser was shown to fail on the captured reading.
+- **An alert names the field that failed, with its raw value.** `DISKS=6 (5)` in the mail would have
+  explained it at a glance. (Not built for that watcher, a temporary one; recorded for the next.)
 
 ## Some things a central checker cannot see
 

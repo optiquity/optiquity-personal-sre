@@ -149,6 +149,56 @@ beside the first. Test something a person can't move instead:
 ⚠ *Designed and deployed in the fleet this came from; not yet proven on a live job.* The pipeline
 around it is [C20 · A queue pipeline](examples/C20-queue-pipeline.md).
 
+### A one-way mirror into another service
+
+An automation that keeps one service an exact copy of another creates, changes and **deletes** in a
+place you don't control, with no person approving each run. That makes it an exception to the warning
+above about acting without a human gate, and it is acceptable only with the safeguards below: a
+person approves the first writing run, every write is guarded and re-checked, and a suspicious read
+stops all deletes. The source fleet runs one, a script on a schedule; these held up:
+
+- **The first run only reports.** Run it check-only: it matches what the target already holds to
+  the source and lists what it would create, change and delete, and a person reads that report before
+  the first run that writes. In the source fleet that step is a procedure, not code. What the code
+  does enforce: an ambiguous match is listed, never guessed, and a writing run refuses until a person
+  resolves it.
+- **Guard each write, then re-read the target: zero differences, or an alert.** Before a replace,
+  compare the target's own copy with what the replace will send. If the target holds a field the
+  replace would not send back, refuse that write, because the replace would wipe it. In the source
+  fleet this guard caught a field the target adds by itself to one kind of item, missing from the
+  schema documentation for it. After the writes, re-read the target and compare it with the source
+  as read at the start of the run: a write call's success reply may mean only that the request was
+  accepted. Items that still differ raise a "did not stick" alert and stay on a skipped list until a
+  person looks.
+- **An implausible read holds every delete.** If the source suddenly returns nothing, or a record
+  that held items suddenly holds none, while the mirror's own record of what it copied says they
+  exist, delete nothing, whatever any no-wait option says, and send mail.
+- **Compare content, never timestamps.** A target may move its own last-modified stamp with no
+  change of content. This one did, and a check built on the stamp raised a false alarm in a test,
+  until the test compared content.
+- **Prove each kind of item with a create, a replace and a delete.** A replace is a different
+  request from a create: it sends back an item the target has already stored, along with whatever
+  the target added to it. So a kind only ever created is not proven. Include test data with the
+  optional fields left empty, not only filled in: what the target fills in by itself shows only
+  there.
+- **A lock guards the resource, not the command.** If renewing an access token also replaces the
+  refresh token, two renewals at once can break the chain, and a plain check that only reads may
+  still renew. Put every command that may renew under the lock, not just the run that writes. Use a
+  lock the kernel releases when the process dies (`flock`), not a file whose presence means busy
+  ([above](#serialising-a-pipeline-without-lock-files)).
+- **Count missed runs in scheduled runs, not hours.** A mirror that runs only inside a daily window
+  has a long gap every night, so a fixed "no success for N hours" alarm either misfires overnight or
+  is slow by day. Alarm when a set number of scheduled runs (three, in the source fleet) pass
+  without a success, and raise it from a different program than the mirror ([17 ·
+  Monitoring](17-monitoring.md)).
+
+*Running in the source fleet; a three-day pilot ran clean. Proven against the real target: a create,
+a replace and a delete of every kind of item, on a made-up test record; the delete hold, on that test
+record; and the "did not stick" alert, which fired for real. The failure, recovery and stale-run
+alerts were each proven by an induced failure (the stale-run one under an hours threshold, before it
+moved to counting scheduled runs; the pilot then showed the count raises no false alarm across the
+nightly gaps). Proven by tests only: the delete hold's mail, and the scheduled-run alarm firing.*
+
 ## Long-running agent services
 
 A variant worth naming: an agent that runs **continuously** on a node rather than being invoked, and

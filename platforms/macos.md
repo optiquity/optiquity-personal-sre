@@ -176,6 +176,42 @@ queries) and keep the Linux one for Linux nodes.
 - **`server`** — a Mac mini / always-on Mac; LaunchDaemons for 24/7 services; NAS mounts;
   permission preset cautious. Watch the privacy-prompt gotcha above for any scheduled job.
 
+## Backing up a Mac to a NAS (Time Machine)
+
+Time Machine can back up to an SMB share on a NAS. What held up:
+
+- **A backup-only account on the NAS, used for nothing else.** The user in the address must be the
+  account whose password you type: `smb://<backup-account>@<nas>/<share>`. An address naming another
+  user, with the backup account's password typed in, fails to sign in (`EAUTH` 80).
+- **Put the size limit in Time Machine, not on the share.** There is no "keep N days" setting: Time
+  Machine keeps hourly backups for a day, daily for a month, then weekly until the disk is full, and
+  at its limit it deletes the oldest backups itself. Set the limit with `sudo tmutil setquota
+  <destination-id> <GB>` and read it back in `tmutil destinationinfo` (`Quota`). `setquota` and
+  `setdestination` need root **and** Full Disk Access for the terminal app you run them from (`man
+  tmutil`; see [the privacy-prompt section](#the-big-macos-gotcha-privacy-prompts-nobody-answers)).
+  A quota on the NAS share was deliberately not used in the source fleet, on the reasoning that Time
+  Machine would meet a full share as an error rather than thin its history; that reasoning was not
+  tested.
+- **Every change of destination resets things.** `tmutil setdestination` makes a **new** destination
+  ID each time, so read it back before `setquota`. The switch **drops** the size limit, so set it
+  again. And in the source fleet, `setquota` run while a backup was in progress printed nothing and
+  did not stick (seen once), so stop the backup first and read the limit back after.
+- **History carries over** when the new destination reaches the same disk image on the share: Time
+  Machine checks the image and lists the old backups under the new destination.
+- **Watch it.** The source fleet's server checks the laptop's backups in its local checks
+  ([17 · Monitoring](../guide/17-monitoring.md)): over SSH it reads the newest backup's date from
+  the laptop's Time Machine preferences (`SnapshotDates`), red with no destination or no backup for
+  three days. A laptop that is away and cannot be reached reads as unknown, never red. The server's
+  own backups are not watched yet: on the server, reading the same file locally needs Full Disk
+  Access.
+- ⚠ **A quiet watcher is not a good report.** A temporary script written to follow the first backup
+  failed with a shell error on every run on the laptop and reported nothing; the backup's state was
+  read directly instead ([17 ·
+  Monitoring](../guide/17-monitoring.md#empty-output-is-not-a-clean-result)).
+
+*Running on two Macs in the source fleet, history kept and the limit read back on each. The laptop's
+backup row has not yet gone red for real.*
+
 ## Verifying (macOS)
 
 - `brew doctor` clean; core tools resolve at their absolute paths.
