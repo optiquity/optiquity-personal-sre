@@ -3,7 +3,7 @@
 ```
 status:           draft | agreed | superseded
 design-version:   1          # THIS document's version — bump on a MAJOR change only (D9)
-template-version: 1.5        # which template version it was written against
+template-version: 1.6        # which template version it was written against
 form:             long
 opened:           <YYYY-MM-DD>
 agreed:           <YYYY-MM-DD or em-dash>
@@ -47,7 +47,8 @@ paragraph describing the plan.
 ## 2. Constraints, and an honest feasibility verdict
 
 **List the constraints you are actually working under** — platform edition, hardware, budget,
-downtime tolerance, a decision already made and not up for revisiting.
+downtime tolerance, a decision already made and not up for revisiting. **For each, say what it
+protects:** a constraint whose purpose nobody can name is the one that gets worked around.
 
 Then, for the requirement **as constrained**, give one of three verdicts and defend it:
 
@@ -101,6 +102,11 @@ Ask specifically:
 - Does it survive a **reboot**? A **rebuild**? A **restore from backup**?
 - Does it survive the **machine being replaced**?
 - Is it recorded anywhere that a future operator would look, or only in the live system?
+- **A decision is not a mechanism until something exercises it.** What runs that would fail if the
+  decision were reverted?
+- **When it first runs** — at login, at boot, on a schedule — **what must already be true** (the network,
+  a window server, an unlocked keychain), **and what else starts at that moment and could claim the same
+  thing first?**
 
 **If the answer to any of these is "it would be silently undone", the design is incomplete
 until either that is prevented or §6 detects it.**
@@ -116,6 +122,8 @@ A change that can be reverted with nobody noticing is *functional*, not *done*.
 - Who or what **looks** at that signal, and how often?
 - What does the failure look like from **outside** — would anything user-visible change, or
   would it fail silently?
+- **Has the person who must act seen a real alert from it** — subject line included, as it lands? An
+  alert that arrives looking like noise is not a signal.
 
 ⚠ **"We'd notice" is not an answer.** Name the mechanism.
 
@@ -139,7 +147,11 @@ fail is as unproven as an untested alarm.
 server, a local folder in place of a cloud service, a small file in place of a large one), which
 code paths does the real thing take that the stand-in never exercises — and which test covers them
 against the real thing? A stand-in that differs from the target in *how it is written to* hides
-exactly the failures that live in that difference.
+exactly the failures that live in that difference. **Test a script whole,** under the options and the
+shell it really runs with — not a function lifted out of it.
+
+**Which inputs will real users send?** Test against the source tool's own sample files, not only the
+owner's file.
 
 **(b) How is the DETECTION verified?** How do we prove the §6 signal actually fires?
 
@@ -163,6 +175,9 @@ For each: when it is unavailable, does this **degrade** or **fail**? Does it fai
 ⚠ Pay attention to anything that **blocks** rather than errors. A component waiting forever
 on an unavailable dependency is the hardest kind of failure to diagnose, because nothing
 reports anything.
+
+**If a run is interrupted partway,** what happens to the work already done? Does the next run
+resume it, redo it, or trip over it?
 
 ## 9. Fault tolerance — what survives one thing breaking?
 
@@ -197,6 +212,8 @@ a bug could damage · which other systems are touched.
 **What this relies on** — versions, services, hardware, other projects.
 **What will come to rely on this** — because that determines how expensive it becomes to
 change or retire later.
+
+**Does anything this work touches have a plan of its own?** Read it before building.
 
 ## 13. Lifecycle and ownership
 

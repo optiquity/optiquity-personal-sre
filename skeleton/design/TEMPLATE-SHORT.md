@@ -3,7 +3,7 @@
 ```
 status:           draft | agreed | superseded
 design-version:   1          # THIS document's version — bump on a MAJOR change only (D9)
-template-version: 1.5        # which template version it was written against
+template-version: 1.6        # which template version it was written against
 form:             short
 opened:           <YYYY-MM-DD>
 agreed:           <YYYY-MM-DD or em-dash>
@@ -34,6 +34,9 @@ result, not the steps. A wrong layout shows in one diagram and hides in a paragr
 What you are working under, then one verdict, defended:
 **impossible as constrained** · **possible with effort** · **possible but not worth it**.
 
+**For each constraint, say what it protects** — a constraint whose purpose nobody can name is the one that
+gets worked around.
+
 ⚠ **"Remove the constraint" is not a verdict.** If you think a constraint should be
 revisited, say so once with the cost quantified, then design within it.
 
@@ -46,6 +49,13 @@ What else was weighed, why not, and what was chosen. *(Becomes postmortem §2 an
 ⭐ OS or vendor updates · another tool overwriting it · reboot · rebuild · restore · machine
 replacement.
 **Is the file you are changing generated?** Then change what generates it.
+**A decision is not a mechanism until something exercises it:** what runs that would fail if the
+decision were reverted?
+**When it first runs** — at login, at boot, on a schedule — **what must already be true** (the network, a
+window server, an unlocked keychain), **and what else starts at that moment and could claim the same thing
+first?**
+**If a run is interrupted partway,** what happens to the work already done — does the next run resume it,
+redo it, or trip over it?
 
 **If anything here would silently undo it, either prevent that or make §5 detect it.**
 
@@ -54,6 +64,9 @@ replacement.
 ⭐ Name the **signal**, whether it exists yet, and what looks at it.
 
 ⚠ *"We'd notice"* is not an answer.
+
+**Has the person who must act seen a real alert from it** — subject line included, as it lands? An alert
+that arrives looking like noise is not a signal.
 
 ## 6. Testing — the work, and the alarm
 
@@ -67,7 +80,11 @@ makes its test fail. A test nobody has seen fail is as unproven as an untested a
 server, a local folder in place of a cloud service, a small file in place of a large one), which
 code paths does the real thing take that the stand-in never exercises — and which test covers them
 against the real thing? A stand-in that differs from the target in *how it is written to* hides
-exactly the failures that live in that difference.
+exactly the failures that live in that difference. **Test a script whole,** under the options and the shell
+it really runs with — not a function lifted out of it.
+
+**Which inputs will real users send?** Test against the source tool's own sample files, not only the
+owner's file.
 
 **Before an irreversible step:** what must be proven healthy first — and does that list include the
 parts you are not changing?

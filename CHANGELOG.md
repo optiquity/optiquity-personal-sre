@@ -3,6 +3,19 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-13 — eight new design questions (design templates 1.6)
+
+- **Design templates 1.6**, both forms, each question a lesson from a postmortem: say **what each constraint
+  protects**; **what runs that would fail if a decision were reverted** (a decision is not a mechanism until
+  something exercises it); **when it first runs, what must already be true, and what else starts at that moment**
+  and could take the same thing first; **what an interrupted run leaves behind**; **has the person who must act
+  seen a real alert**, subject line included; **test a script whole**, not a function lifted out of it; **test
+  against the source tool's own sample files**, not only yours; and, in the long form, **does anything this work
+  touches have a plan of its own**. The revision log in `skeleton/design/RULES.md` names the incident behind
+  two of them.
+  **Re-check your own templates** if you copied them earlier; designs already written keep the version they were
+  written against.
+
 ## 2026-12-13 — the other starter tools: install audit, alert relay, monitoring setup, launcher, local checks, bootstrap
 
 **Re-check your own repo** (if you copied these before this entry):
