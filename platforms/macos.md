@@ -97,8 +97,11 @@ Three things decide when this bites:
 - Test a job **as launchd runs it**, and look at the screen (Screen Sharing) the first time it runs and
   after every update to a program it runs.
 - **Watch for unanswered prompts.** macOS's privacy service logs each request and its answer; a request
-  still unanswered after a few minutes is a prompt on a screen — the `prompts` check in
-  [`skeleton/monitoring/`](../skeleton/monitoring/) alerts on exactly that. Read that log with `/usr/bin/log`, by full
+  still unanswered after a few minutes is usually a prompt on a screen. Not always: some requests log no
+  dialog and are never answered, so a check that counts them stays red for good
+  ([17c](../guide/17c-case-the-check-that-stopped-the-server.md)). The `prompts` check in
+  [`skeleton/monitoring/`](../skeleton/monitoring/) alerts on unanswered requests; it does not yet set the
+  never-shown kind aside. Read that log with `/usr/bin/log`, by full
   path: in zsh, a bare `log` is a different, built-in command.
 - **Start jobs through a small launcher you approve once and never rebuild.** macOS then charges the
   access to the launcher, so updates to what it runs no longer ask again. Let it run only the commands you

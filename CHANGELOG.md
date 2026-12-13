@@ -3,6 +3,43 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-12 — corrections: backups before every upgrade; two more missed locks; floating tags; self-updating apps; prompts that never show; update checks over SSH
+
+**Re-check your own repo:**
+- any runbook that backs up stateful data only before *major* upgrades;
+- your landing step: does it stop when another session holds a lock on a machine the change reaches?
+- a service you bind to "not public" when it actually listens on every interface;
+- containers on floating tags: compare the version running with what the tag gives today;
+- apps you left out of your update registry because they update themselves;
+- a privacy-prompt check that has been red for days with nothing on any screen;
+- a Windows update check over SSH that reads "nothing to update".
+
+- **Backups before every version bump** ([`C6`](guide/examples/C6-automation-runtime.md),
+  [`C7`](guide/examples/C7-container-runtime-stack.md), [`E10`](guide/examples/E10-fleet-update-pass.md),
+  [`skeleton/monitoring/README.md`](skeleton/monitoring/README.md)): they said *before a major*, or had no
+  backup step, contradicting [rule 16](guide/03-governance-rules.md). A migration is not reserved for majors.
+- **Two more lock gaps** ([`guide/16-multinode.md`](guide/16-multinode.md), *What it cannot do*;
+  [`skeleton/sessions/README.md`](skeleton/sessions/README.md)): a hand-run command sent with its lock step
+  was run before the lock was taken; a landing went ahead while another session held a lock on the machines
+  it reaches. Each comes with its fix.
+- **Bind** ([`C6`](guide/examples/C6-automation-runtime.md)): the risk is every interface, not "public": the
+  admin sign-in answers on every network the host is on, and a host firewall may not stop it.
+- **Floating tags** ([`skeleton/monitoring/README.md`](skeleton/monitoring/README.md),
+  [`guide/17-monitoring.md`](guide/17-monitoring.md)): a floating tag is today's version only when pulled; a
+  running container can be older while the tag reads current. A restart keeps the old image; recreate it.
+- **Self-updating apps** ([`skeleton/monitoring/README.md`](skeleton/monitoring/README.md),
+  [`E10`](guide/examples/E10-fleet-update-pass.md), [`guide/07`](guide/07-tools-requirements.md), [`A1`](guide/examples/A1-diagram-doc-toolchain.md),
+  [`A3`](guide/examples/A3-npm-global-cli.md)): list them and
+  read their version; one set to ask before updating falls behind silently. The README had said to list them
+  nowhere, contradicting its own decisions template.
+- **Privacy prompts** ([`platforms/macos.md`](platforms/macos.md), [`17c`](guide/17c-case-the-check-that-stopped-the-server.md)):
+  some requests never show a dialog and are never answered; a check that counts them stays red for good.
+  ⛏ The starter `prompts` check does not yet set them aside.
+- **Windows update detection over SSH** ([`platforms/windows.md`](platforms/windows.md),
+  [`skeleton/monitoring/README.md`](skeleton/monitoring/README.md)): it can be refused with *"Access is
+  denied"*; an answer that is not a list is a failed check. ⛏ The starter `fleet-update-check` does not
+  yet catch a refusal printed as text.
+
 ## 2026-11-27 — copied skills; new autonomous features on by default; installers that prove the job; images that never upgrade their app
 
 **Re-check your own repo:**

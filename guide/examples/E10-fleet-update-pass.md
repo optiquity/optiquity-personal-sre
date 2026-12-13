@@ -52,8 +52,9 @@ Not everything should be updated the same way:
 - **Leaf tools** (CLIs, doc tooling) — low-risk; safe to bump.
 - **Service runtimes** (a language runtime an app depends on, a container image) — update only in
   a **window**, with a restart + smoke test; never mid-use.
-- **Self-updaters** (apps with their own updater) — **leave them alone**; don't also manage them
-  via a package manager ([A3](A3-npm-global-cli.md)).
+- **Self-updaters** (apps with their own updater) — **leave the updating to them**; don't also manage
+  them via a package manager ([A3](A3-npm-global-cli.md)). But read their version in each pass: one
+  set to ask before updating, or with its updater turned off, falls behind with nothing to say so.
 - **Platform/OS + anything that reboots** (a NAS, a Windows box) — schedule for a quiet window; a
   reboot may drop mounts/services other nodes depend on.
 - **Turning off an always-on node's automatic OS updates can turn off its malware definitions too.**
@@ -79,9 +80,9 @@ Not everything should be updated the same way:
 - **Verify** after: services still up, tools resolve, a quick smoke test. For a container, check the
   app's own version, not the image tag: some images install the app into a volume once and never
   upgrade it ([C7](C7-container-runtime-stack.md)).
-- **Before a major upgrade of a CMS that has a theme validator,** run it against your theme, take a
-  fresh backup, and tag the running image as a rollback before pulling the new one (done this way for
-  one CMS in the source fleet).
+- **Before a major upgrade of a CMS that has a theme validator,** run it against your theme and tag the
+  running image as a rollback before pulling the new one (done this way for one CMS in the source
+  fleet). The fresh backup comes first, as before every upgrade ([rule 16](../03-governance-rules.md)).
 - **Keep same-role nodes symmetric** ([Rule 7](../03-governance-rules.md)) — update a `workstation`
   as a canary, then mirror to the other same-role nodes.
 - **An install upgrades what it depends on.** `brew install X` also upgrades X's outdated

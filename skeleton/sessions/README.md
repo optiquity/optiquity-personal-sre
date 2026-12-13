@@ -190,7 +190,7 @@ manager, so its changes go through git too.
 - **The operator's own hands-on step:** the session that prepared it holds the lock for them.
 - **Automation ignores locks.** A change that clashes with a scheduled job pauses that job, with approval.
   A commit that your config manager will apply to machines is itself a change to them: check their locks
-  before landing it.
+  before landing it, and do not land while another session holds one.
 - **The git host unreachable:** no lock can be taken or checked, so a locked change goes ahead only with
   the operator's go, and is recorded once the host is back.
 

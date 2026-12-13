@@ -75,7 +75,11 @@ that matters is *"what is installed that **nothing** checks?"*
   GitHub. An unregistered one is reported, and so is a registered one that's gone.
 - **Decisions** (`fleet-update-decisions.conf`): what you decided not to take, and why. One whose
   revisit date has passed is flagged again.
-- **Windows:** declare `winget`. Detection works over SSH, from the cached index.
+- **Windows:** declare `winget`. Detection runs over SSH, from the cached index, but check that the
+  answer is a list and not a refusal: over SSH, winget can answer *"Access is denied"*. In the source
+  fleet a checker read that as "nothing to update" for several weekly runs before anyone noticed.
+  ⛏ TODO: this skeleton's `fleet-update-check` does not catch it yet. It records an error only when winget
+  exits non-zero **and** prints nothing, so a refusal printed as text reads as nothing outdated.
 
 A malformed row in any of these files is reported, never skipped.
 
@@ -204,7 +208,9 @@ send, only the checks it covered keep their previous state, so the next run send
 
 **`prompts | <name> | local | <ssh-host>`** (macOS) alerts on a privacy prompt left waiting on a Mac's
 screen for five minutes — the failure in [guide 17c](../../guide/17c-case-the-check-that-stopped-the-server.md),
-where a scheduled job's read of a share waited on a prompt nobody could see. It reads macOS's privacy log
+where a scheduled job's read of a share waited on a prompt nobody could see. ⛏ Not every unanswered request
+is on a screen: a few never show a dialog and are never answered, and this check keeps counting them (17c
+says how the source fleet sets them aside after a day). It reads macOS's privacy log
 (only the per-user service's requests; a log with no traffic is UNKNOWN, not clean), keeps its scan position
 in `$FLEET_PROMPT_STATE`, and a dry run never advances it. Make it `solo` so it mails on its own, and mark a
 laptop's row `away`. Its tests use a recorded log; prove the live path once with a real prompt. To stop the
@@ -295,8 +301,13 @@ pulls and never recreates.** It's folded into the weekly digest.
   that exists but isn't registered. Forgetting to register a stack is a finding, not silence.
 - **Variant-aware.** `5.13-apache`, `2.10-alpine` and `mysql-v2.19.0` are compared only with tags of
   the same variant: `-fpm` is a different image, not a newer one.
-- **Floating tags aren't stale.** `3.14-alpine` *is* today's 3.14.x, so it is not reported as behind
-  `3.14.7-alpine`. A real bump (`2.10 → 2.11`) still is.
+- **A floating tag isn't behind its own series.** `3.14-alpine` is not reported as behind
+  `3.14.7-alpine`. A real bump (`2.10 → 2.11`) still is. ⚠ But a floating tag is today's 3.14.x only
+  when it is **pulled**: a container created from an image pulled months ago keeps running that 3.14.x,
+  security fixes missing, while the tag reads current. Compare what is **running** (its image digest,
+  or the app's own reported version) with what the tag gives today. A restart keeps the old image; a
+  pull and a recreate (`docker compose pull <svc> && docker compose up -d <svc>`) clears it.
+  This tool compares tags only, so check running containers yourself after a pass.
 - **Intentional pins.** A `# pin: <reason>` comment above an `image:` line keeps the image listed (with
   the newest version) but not counted as an update. A digest that nags about a version you
   declined gets filtered to trash.
@@ -309,7 +320,8 @@ fleet-container-check                      # every registered stack
 fleet-container-check --compose ./compose.yaml   # just one file
 ```
 
-**Updating a pinned image** — bump the tag, then:
+**Updating a pinned image** — for a service that holds data, take a fresh backup first, whatever the size
+of the bump ([rule 16](../../guide/03-governance-rules.md)). Then bump the tag, and:
 
 ```sh
 docker compose pull <svc> && docker compose up -d <svc>
@@ -443,4 +455,8 @@ is.
 Auto-updating a running node trades a little convenience for the risk of a surprise breakage
 mid-task on your always-on host. So the digest *surfaces* the work and you apply it deliberately,
 per node, with verification — see **E10** and guide **§ 07 (Tools & requirements)**. Self-updating
-apps (ones with their own updaters) should be listed nowhere and left alone.
+apps (ones with their own updaters) are not upgraded by this tool or by a package manager, but they are
+still **listed**: record each as `self-updating` in `fleet-update-decisions.conf`, so it is counted, not
+silent. In each update pass, read its running version: an app set to ask before it updates, or with its updater
+switched off, sits on an old release while it reads as "updates itself". In the source fleet, one such
+app was set to ask, so a security update waited unseen until someone found it by hand.

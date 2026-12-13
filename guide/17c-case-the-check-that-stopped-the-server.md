@@ -73,6 +73,14 @@ The details are where it would have gone wrong:
   that never get an answer line at all: the first live run raised 22 false alarms until that was
   filtered — and the fixture built from the incident had passed, because it held only requests that do
   get answers.
+- **Even the per-user service logs a few requests that never show a dialog and are never answered.**
+  Weeks after the check went live, a few such requests kept it red every day, with nothing anyone could
+  answer. The source fleet's check now counts a request with no dialog line only during its first day,
+  then lists it as *not counted*; one that did show a dialog fails until it is answered. Why not drop such
+  requests outright: an indirect prompt (a cloud-drive folder) also logs no dialog line yet is real, and
+  the one-day window alerted on it within minutes. What that gives up: such a prompt left unanswered for
+  more than a day stops failing the check after its first day. (The starter `prompts` check does not yet
+  do this.)
 - **Call `/usr/bin/log` by full path.**
 - **Proven on a real prompt left unanswered on purpose:** the email arrived about five minutes later.
   ⚠ And that proof found one more defect: the alert's **subject** listed three older failures first and

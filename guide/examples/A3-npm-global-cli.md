@@ -112,9 +112,11 @@ npm.
   `<tool> update`, folded into your
   [fleet-update pass](E10-fleet-update-pass.md). Don't *also* bump a pkg-manager copy; there
   shouldn't be one.
-- **Leave true self-updaters entirely alone.** Some tools ship a fully self-contained updater
+- **Leave the updating of true self-updaters to them.** Some tools ship a fully self-contained updater
   (an app that updates in place). For those, *neither* npm nor the package manager should manage
-  them — let the app update itself, and don't create a second copy.
+  them — let the app update itself, and don't create a second copy. Still list them and read their
+  version in each update pass ([E10](E10-fleet-update-pass.md)): an updater set to ask first, or
+  switched off, falls behind silently.
 - **Symmetry across nodes** ([Rule](../03-governance-rules.md)): the same single install method
   on every node that has the tool.
 

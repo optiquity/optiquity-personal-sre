@@ -49,7 +49,10 @@ needs it, document what's exposed, and everything else stays on the mesh.
 #   env:     non-secret settings (${WEBHOOK_URL}, ...)
 #   secrets: the encryption key etc. as read-only files (/run/secrets; the image's *_FILE
 #            variables), not environment values — see 06 · Secrets
-#   bind:    loopback or the mesh interface — NOT 0.0.0.0 public by default
+#   bind:    loopback, or the mesh interface — never every interface (0.0.0.0 / *): that
+#            puts the admin sign-in on every network the host is on, with no public route
+#            needed, and a host firewall may not stop it (on Linux, ports Docker publishes
+#            bypass ufw's rules)
 ```
 
 The compose file / unit is **tracked** ([05 · chezmoi](../05-chezmoi.md)); the **secrets are
@@ -240,7 +243,9 @@ The pipeline this protected is [C20 · A queue pipeline](C20-queue-pipeline.md).
 
 - **Update deliberately, in a window.** Pin the image version; update on your cadence with a quick
   post-update smoke test (a workflow runs, a webhook responds). A workflow runtime is *stateful* —
-  back up its data before a major version bump.
+  take a fresh backup before **every** version bump, patch releases included
+  ([rule 16](../03-governance-rules.md)): a database migration is not reserved for major releases,
+  and once one has run, the old version may not open the data again.
 - **Back up its data** ([B4](B4-nightly-backup-daemon.md)) — the workflows + credential store are
   irreplaceable; a container is not "backed up" by virtue of being reproducible.
 - **Re-check exposure periodically** — confirm the admin UI is still **private** and only the

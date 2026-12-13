@@ -177,7 +177,13 @@ A session that changes a machine **without** taking a lock leaves no trace excep
 lock-taking is a rule, not something a hook can reliably enforce. In the source fleet the misses were
 changes the session prepared and the operator carried out by hand. So every request for a change carries a
 `Lock:` line, and a missing one shows when the operator approves. After several weeks with no missed lock
-noticed, the source fleet kept it as a standing rule.
+noticed, the source fleet kept it as a standing rule. Two lock gaps showed later, neither covered by the
+line:
+- **A hand-run command sent in the same message as its lock step.** The operator ran it before the
+  session had taken the lock. Give the operator a command to run by hand only once its lock is held.
+- **A landing while another session held a lock on the machines it reaches.** A change that reaches every
+  machine through the config manager was pushed anyway: the landing printed the locks, but nothing made it
+  stop on one. Make the landing step stop when another session holds a lock on a machine the change reaches.
 
 ### What use has shown
 

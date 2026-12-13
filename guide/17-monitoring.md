@@ -440,11 +440,16 @@ claim.
 A row that can never be cleared is worse than no row. Two ways to create one:
 
 - **Comparing a floating tag against a pinned resolution.** `3.14-alpine` *resolves to* `3.14.7`;
-  reporting an "update" to the image already running produces a permanent, unfixable line.
+  reporting an "update" to that tag produces a permanent, unfixable line.
 - **Re-proposing something already declined.** A decline is a durable answer. Record it, and
   re-surface it only when the facts change or a revisit date arrives.
 
 Either one teaches the reader to skim the one report where real updates appear.
+
+⚠ **The opposite mistake reports nothing.** A floating tag resolves **at pull time**, so a container created
+from an image pulled months ago can run an older 3.14.x than the tag gives today, and a check that compares
+tags reads it as current. Compare what is running (its image digest, or the app's own version) with what the
+tag resolves to now. That row *can* be cleared: a pull and a recreate (a restart keeps the old image).
 
 ### Security updates: raised the same day, and honest about what cannot be flagged
 

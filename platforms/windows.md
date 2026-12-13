@@ -115,9 +115,11 @@ chezmoi runs on Windows, but templating and script hooks differ:
 
 ## ⛏ Service manager on Windows — partial
 
-For fleet monitoring, the practical note today: **detecting** Windows updates works over SSH
-(`winget upgrade --include-unknown --disable-interactivity`, cached results); **applying** them needs an elevated
-interactive session. So the skeleton's update checker has a `winget` method: declare it for a Windows
+For fleet monitoring, the practical note today: **detecting** Windows updates usually works over SSH
+(`winget upgrade --include-unknown --disable-interactivity`, cached results), but it can be refused with
+*"Access is denied"*, so treat any answer that is not a list as a failed check, never as "nothing to update".
+**Applying** them needs an elevated interactive session. The skeleton's update checker has a `winget` method
+for this split (⛏ TODO: it does not yet treat a refusal printed as text as a failure; see its README): declare it for a Windows
 node and the digest lists what is available (from the cached index, and it says so), while you run
 the upgrade itself from an elevated session. Metrics are fine: `windows_exporter` scrapes like any
 other node. Task Scheduler is the launchd/systemd-timer analog if you want local scheduled checks.

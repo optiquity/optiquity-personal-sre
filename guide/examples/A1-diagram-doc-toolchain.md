@@ -91,8 +91,9 @@ This is what makes it an *ownership* example, not just an install:
   tooling changes when *you* decide it does.
 - **Keep the nodes symmetric.** When you update on one doc-producing node, update the others to
   the same versions ([Rule: symmetry](../03-governance-rules.md)); note any deliberate divergence.
-- **Leave self-updaters alone.** If one of these tools ships its own updater, don't *also* manage
-  it via the package manager — pick one path per tool (the general form of the trap that
+- **Leave the updating of self-updaters to them.** If one of these tools ships its own updater, don't
+  *also* manage it via the package manager — pick one path per tool, and still read its version in each
+  update pass, as [E10](E10-fleet-update-pass.md) does (the general form of the trap that
   [A3 · npm-global CLI](A3-npm-global-cli.md) covers in depth).
 
 ## What you learn from this example

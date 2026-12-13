@@ -76,8 +76,9 @@ on-demand) recorded as *unavoidable* (a genuine role difference), per
 ## Maintenance — the ownership half
 
 - **Update the runtime + images deliberately**, in a window, with a smoke test (the stack comes
-  up, the app responds). Pin image versions; back up stateful volumes before major bumps
-  ([B4](B4-nightly-backup-daemon.md)).
+  up, the app responds). Pin image versions; take a fresh backup of stateful volumes before
+  **every** version bump, not only majors ([B4](B4-nightly-backup-daemon.md);
+  [rule 16](../03-governance-rules.md)).
 - **Keep the "one runtime" rule** — if a tool tries to pull in a second container provider,
   that's a conflict to resolve, not accept.
 - **Watch the role divergence stays intentional** — the `server`-always-on / `workstation`-on-demand

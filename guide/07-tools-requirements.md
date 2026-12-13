@@ -152,8 +152,9 @@ Updates are a project, not a reflex:
 
 - **Don't auto-update** everything on every apply — that's how a working node breaks
   unexpectedly. Update **deliberately**, when you choose.
-- Some tools **self-update** (an app with its own updater); leave those alone — managing them
-  via the package manager as well causes conflicts.
+- Some tools **self-update** (an app with its own updater); leave the updating to them — managing
+  them via the package manager as well causes conflicts. Still check their version in each update pass: an
+  updater set to ask first, or switched off, leaves the app behind without telling anyone.
 - Track what's installed where, and update on a **cadence you control** (e.g. a periodic pass),
   not continuously. Note anything held back and why.
 - A tool the framework installed via the package manager stays on the package manager's update
