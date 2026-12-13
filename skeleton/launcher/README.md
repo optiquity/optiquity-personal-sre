@@ -16,13 +16,15 @@ changing — and updates to what it runs no longer ask again. Tested: started di
 | `fleet-launch.c` | the launcher (≈150 lines of C) |
 | `install-fleet-launch.sh` | builds, signs and installs it root-owned, with its allowlist; refuses to rebuild |
 | `fleet-launch.allow.example` | the allowlist format |
-| `tests/test_fleet_launch.py` | 16 tests, including the installer run whole; macOS only (skipped elsewhere) |
+| `tests/test_fleet_launch.py` | 21 tests, including the installer run whole; macOS only (skipped elsewhere) |
 
 ## Because it carries approvals, it is built defensively
 
 - **It runs only what you list**, exactly: a command runs only if its whole argument list (joined by TAB)
   is a line in `/usr/local/etc/fleet-launch.allow`, a regular file owned by root that nobody else can
-  write. Otherwise any program running as you could borrow its access.
+  write, in a folder only root can change, inside folders only root can change. Otherwise any program
+  running as you could borrow its access.
+  An argument holding a TAB or a line break is refused: one holding a TAB would read as two.
 - **A fixed, minimal environment** for the command (`HOME` from the password database, a fixed `PATH`) — so
   `PYTHONPATH`, a `DYLD_*` variable, or a variable naming a program to run cannot make an allowed command
   run someone else's code.
@@ -40,6 +42,12 @@ protects against library injection and environment tricks, **not against a compr
    from `fleet-launch.allow.example`, ideally through your config manager, per Mac.
 2. Run `skeleton/launcher/install-fleet-launch.sh`. It needs Xcode's command-line tools, asks for your
    password (sudo), and ends with two ✓ lines. To change the list later: `install-fleet-launch.sh --list`.
+   It never changes a folder that already exists, and it refuses a list folder that anyone but root can
+   write, or that sits inside one they can: there, the list could be swapped for a hard link to another
+   root-owned file (`/etc/shells` names every shell), or its folder renamed and replaced. It checks this
+   before it builds anything. ⛏ On an Intel Mac, Homebrew's installer takes over `/usr/local/etc`, so the
+   installer stops; there, change `ALLOW` in `fleet-launch.c` and the installer to a folder only root can
+   change, then run it again (not yet tried).
 3. Point each job at it — in its launchd plist, put the launcher first:
 
    ```xml

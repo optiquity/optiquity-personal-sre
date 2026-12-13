@@ -105,6 +105,14 @@ class Launcher(unittest.TestCase):
         write_allow(self.allow, ["/bin/sh\t-c\texit 7"])
         self.assertEqual(run(self.fl, ["/bin/sh", "-c", "exit 7", "extra"])[0], 126)
 
+    def test_an_argument_holding_a_tab_cannot_match_a_line_of_more_arguments(self):
+        # the list joins arguments with TAB, so one argument "one<TAB>two" read like the two listed ones
+        write_allow(self.allow, ["/bin/echo\tone\ttwo"])
+        self.assertEqual(run(self.fl, ["/bin/echo", "one", "two"])[0], 0, "the listed form runs")
+        rc, out, err = run(self.fl, ["/bin/echo", "one\ttwo"])
+        self.assertEqual((rc, out), (126, ""), err)
+        self.assertEqual(run(self.fl, ["/bin/echo", "one\ntwo"])[0], 126, "a line break cannot be listed either")
+
     def test_a_relative_program_path_is_refused(self):
         write_allow(self.allow, ["sh\t-c\texit 7"])
         self.assertEqual(run(self.fl, ["sh", "-c", "exit 7"])[0], 2)
@@ -198,8 +206,7 @@ class Installer(unittest.TestCase):
             ('SRC="$HERE/fleet-launch.c"', 'SRC="%s"' % SRC),
             ("BIN=/usr/local/libexec/fleet-launch", "BIN=%s/libexec/fleet-launch" % self.root),
             ("ALLOW=/usr/local/etc/fleet-launch.allow", "ALLOW=%s" % self.allow),
-            ("-g wheel /usr/local/libexec\n", "-g wheel %s/libexec\n" % self.root),
-            ("-g wheel /usr/local/etc\n", "-g wheel %s/etc\n" % self.root),
+            ("ROOT_UID=0\n", "ROOT_UID=%d\n" % os.getuid()),     # the test owns its stand-in folders
             ('-o "$T/fleet-launch" "$SRC"\n', '-o "$T/fleet-launch" "$SRC" \'-DALLOW="%s"\' -DALLOW_UID=%d\n'
              % (self.allow, os.getuid())),
             *plant,
@@ -265,6 +272,54 @@ class Installer(unittest.TestCase):
                 return
             shutil.rmtree(self.root, ignore_errors=True)
         self.fail("the old check never refused in 20 runs — the harness may not be running the installer whole")
+
+    def test_folders_that_already_exist_are_not_touched(self):
+        # BSD `install -d -m 755 -o root` applies mode AND owner to a folder that exists; on an Intel Mac,
+        # Homebrew's installer takes over /usr/local/etc and /usr/local/libexec, and re-owning them breaks it.
+        # A test cannot see an owner change without root (its sudo stand-in drops -o), but the same command
+        # resets the mode to 755: a mode left alone shows it never ran.
+        os.makedirs(os.path.join(self.root, "etc"))
+        os.makedirs(os.path.join(self.root, "libexec"))
+        os.chmod(os.path.join(self.root, "etc"), 0o700)        # only its owner can change it: fit for the list
+        os.chmod(os.path.join(self.root, "libexec"), 0o775)
+        write(self.staged, "/bin/sh\t-c\texit 7\n")
+        rc, out = self.install(self.script)
+        self.assertEqual(rc, 0, out[-600:])
+        for name, mode in (("etc", "0o700"), ("libexec", "0o775")):
+            self.assertEqual(oct(os.stat(os.path.join(self.root, name)).st_mode & 0o777), mode, name)
+
+    def test_a_refused_list_folder_stops_the_first_install_before_anything_is_built(self):
+        # An installed launcher is never rebuilt, so a refusal that came after it would leave one built for a
+        # list folder it cannot use, with no way to change ALLOW.
+        os.makedirs(os.path.join(self.root, "etc"))
+        os.chmod(os.path.join(self.root, "etc"), 0o775)
+        write(self.staged, "/bin/sh\t-c\texit 7\n")
+        rc, out = self.install(self.script)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("will not change it", out)
+        self.assertFalse(os.path.exists(self.binary), "nothing was installed")
+
+    def test_a_folder_above_the_list_folder_others_can_write_is_refused(self):
+        # Whoever can write the folder above can rename the list's folder and put their own in its place.
+        os.makedirs(os.path.join(self.root, "etc"))
+        os.chmod(self.root, 0o775)
+        write(self.staged, "/bin/sh\t-c\texit 7\n")
+        rc, out = self.install(self.script, "--list")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("%s is owned by" % os.path.realpath(self.root), out)
+        self.assertFalse(os.path.exists(self.allow), "nothing was installed into it")
+
+    def test_a_list_folder_others_can_write_is_refused_not_changed(self):
+        # There, anyone could swap the list for a hard link to another root-owned file — /etc/shells names
+        # every shell — and run what it names with the launcher's approvals.
+        os.makedirs(os.path.join(self.root, "etc"))
+        os.chmod(os.path.join(self.root, "etc"), 0o775)
+        write(self.staged, "/bin/sh\t-c\texit 7\n")
+        rc, out = self.install(self.script, "--list")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("will not change it", out)
+        self.assertFalse(os.path.exists(self.allow), "nothing was installed into it")
+        self.assertEqual(oct(os.stat(os.path.join(self.root, "etc")).st_mode & 0o777), "0o775")
 
 
 if __name__ == "__main__":

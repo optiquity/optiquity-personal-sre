@@ -22,6 +22,7 @@ LOCAL_LABEL="${FLEET_LOCAL_LABEL:-com.example.fleet-local-check}"
 AUDIT_LABEL="${FLEET_AUDIT_LABEL:-com.example.fleet-install-audit}"
 SEC_LABEL="${FLEET_SECURITY_LABEL:-com.example.fleet-security-check}"
 DO_TIMER=0
+FAILED=0
 [ "${1:-}" = "--with-timer" ] && DO_TIMER=1
 
 mkdir -p "$BIN" "$CFG"
@@ -48,10 +49,16 @@ if [ "$DO_TIMER" = 1 ]; then
     Darwin)
       LA="$HOME/Library/LaunchAgents"; mkdir -p "$LA"
       load_timer() {  # label template desc
-        local pl="$LA/$1.plist"
+        local pl="$LA/$1.plist" out
         sed -e "s#__HOME__#$HOME#g" -e "s#__LABEL__#$1#g" "$HERE/$2" > "$pl"; chmod 644 "$pl"
-        launchctl bootstrap "gui/$(id -u)" "$pl" 2>/dev/null \
-          || echo "  (already loaded — 'launchctl bootout gui/$(id -u) $pl' to reload)"
+        # Ask first whether it is loaded: a failed bootstrap is not "already loaded", and reading every
+        # failure as that left jobs unloaded behind a success message.
+        if launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1; then
+          echo "  (already loaded — 'launchctl bootout gui/$(id -u) $pl', then re-run, to reload)"
+        elif ! out=$(launchctl bootstrap "gui/$(id -u)" "$pl" 2>&1); then
+          echo "  ✗ $1 NOT loaded — launchctl bootstrap failed: $out"
+          FAILED=$((FAILED + 1)); return 0
+        fi
         echo "timer: $pl  ($3)"
       }
       load_timer "$LABEL"       fleet-update-check.plist.template "weekly Mon 09:00"
@@ -77,3 +84,9 @@ next steps:
   7) schedule:      re-run with --with-timer (macOS) or add systemd timers/cron (Linux)
   8) Gatus health + alerts: separate node-specific deploy — see README.md § Gatus.
 EOF
+
+if [ "$FAILED" -gt 0 ]; then
+  echo ""
+  echo "✗ $FAILED scheduled job(s) did NOT load — see the ✗ lines above."
+  exit 1
+fi

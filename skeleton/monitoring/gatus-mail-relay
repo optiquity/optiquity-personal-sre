@@ -13,7 +13,8 @@ fleet-mail:
     [Fleet/Alert/Apps/api] api: triggered
 
 Kind: triggered -> Alert, resolved -> Report. The bracket carries the path: group, then the endpoint
-name without a trailing "(…)". The FULL name is repeated after the bracket, because at least one
+name without a trailing "(…)". A group is optional in Gatus (default ""); with none, the bracket carries
+the name alone — an endpoint left without a group still gets its alert mailed. The FULL name is repeated after the bracket, because at least one
 widely used mail client groups conversations while ignoring a leading "[…]" tag — with only
 "…]: triggered" after it, two different alerts merged into one thread. A "/" or bracket inside a
 group or name would break the path, so it becomes "-" there (the full name after the bracket keeps
@@ -79,13 +80,14 @@ def build(fm, tag, d):
     """(subject, body) for one Gatus alert, or raise ValueError."""
     group, name = (d.get("group") or "").strip(), (d.get("name") or "").strip()
     state = (d.get("state") or "").strip().lower()
-    if not group or not name or state not in ("triggered", "resolved"):
-        raise ValueError(f"need group, name and state triggered|resolved; got {group!r} {name!r} {state!r}")
+    if not name or state not in ("triggered", "resolved"):
+        raise ValueError(f"need a name and state triggered|resolved; got {name!r} {state!r}")
     kind = "Alert" if state == "triggered" else "Report"
     m = TRAILING_PAREN.match(name)
     base = m.group(1) if m else name
-    subject = fm.build_subject([kind, _segment(group), _segment(base)], f"{name}: {state}", tag)
-    lines = [f"Endpoint:    {group} / {name}", f"State:       {state.upper()}"]
+    path = [kind] + ([_segment(group)] if group else []) + [_segment(base)]
+    subject = fm.build_subject(path, f"{name}: {state}", tag)
+    lines = [f"Endpoint:    {group + ' / ' if group else ''}{name}", f"State:       {state.upper()}"]
     for label, key in (("Description", "description"), ("URL", "url"), ("Errors", "errors"),
                        ("Conditions", "conditions"), ("Raw payload", "details")):
         if d.get(key):
@@ -239,6 +241,9 @@ if __name__ == "__main__":
         after = lambda s: s.split("] ", 1)[1] if "] " in s else s
         check("two endpoints in the same state differ AFTER the bracket (mail-client threading)",
               len(a) == len(b) == 1 and after(a[0]) != after(b[0]), (a, b))
+        code, got = post({"group": "", "name": "Backup host", "state": "triggered"})
+        check("no group (Gatus's default) -> sent, the bracket carries the name only",
+              code == 200 and got == ["[Fleet/Alert/Backup host] Backup host: triggered"], (code, got))
         code, got = post({"group": "Core", "name": "", "state": "triggered"})
         check("missing name -> 400, nothing sent", code == 400 and got == [], (code, got))
         code, got = post({"group": "Core", "name": "DNS", "state": "flapping"})
@@ -247,7 +252,7 @@ if __name__ == "__main__":
         check("fleet-mail failing to send -> 502 (Gatus logs it)", code == 502, code)
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=5) as r:
             h = r.read().decode()
-        check("/health counts sent / failed / rejected", h.startswith("ok 9 sent, 1 failed, 2 rejected"), h)
+        check("/health counts sent / failed / rejected", h.startswith("ok 10 sent, 1 failed, 2 rejected"), h)
         check("listens on 127.0.0.1 only", srv.server_address[0] == "127.0.0.1", srv.server_address)
     finally:
         srv.shutdown(); srv.server_close(); shutil.rmtree(d, ignore_errors=True)

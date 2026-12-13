@@ -7,7 +7,9 @@
 #     reader    one from the fixed set below — a row NEVER carries a command, and every argument must match
 #               its reader's pattern before it reaches a shell (a registry of commands would be a way to run
 #               anything on every node)
-#     expected  the value as the reader prints it; a value that is not there at all is DRIFT
+#     expected  the value as the reader prints it; a value that is not there at all (a key, a file or a
+#               registry value removed) is DRIFT. Not for proc, unit-enabled and service-start, whose names
+#               the platform defines: a missing one means the reader no longer matches, and is UNKNOWN.
 #
 # Readers (macOS/Linux):
 #   json-key <abs file> <key>      a top-level key of a JSON file (true/false, numbers, lists joined by ,)

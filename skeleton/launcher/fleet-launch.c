@@ -17,7 +17,8 @@
  *
  * Usage:   fleet-launch /absolute/program [args...]
  * Runs it only if the exact argument list — joined by TAB — is a line in ALLOW, and ALLOW is a regular
- * file owned by ALLOW_UID (root) that group and others cannot write. Changing the list needs sudo, not
+ * file owned by ALLOW_UID (root) that group and others cannot write. An argument holding a TAB or a line
+ * break is refused: it could not be written as a line, and one holding a TAB would read as two. Changing the list needs sudo, not
  * a rebuild. The child gets a FIXED minimal environment (HOME from the password database, never the
  * caller's): otherwise PYTHONPATH, DYLD_*, or a variable naming a program to run could make an allowed
  * command run someone else's code with this program's access.
@@ -65,8 +66,13 @@ int main(int argc, char **argv) {
     }
 
     size_t need = 1;
-    for (int i = 1; i < argc; i++)
+    for (int i = 1; i < argc; i++) {
+        if (strpbrk(argv[i], "\t\n\r")) {
+            fprintf(stderr, "fleet-launch: argument %d holds a TAB or a line break — refusing\n", i);
+            return 126;
+        }
         need += strlen(argv[i]) + 1;
+    }
     char *want = calloc(need, 1);
     if (!want)
         return 125;

@@ -29,6 +29,7 @@ ui:
 # change it. Its `custom` provider POSTs each alert to a URL instead; the relay on this host
 # (127.0.0.1 only) builds the subject with fleet-mail, so health-check mail matches the rest:
 #   [Fleet/Alert/Metrics/node_exporter] node_exporter (gateway): triggered
+# `group:` is optional: an endpoint without one is mailed as [Fleet/Alert/<name>] <name>: triggered.
 # The placeholders below are substituted as raw text — the relay copes with quotes/newlines in
 # [RESULT_ERRORS]. No credential lives here or in Gatus's environment: the relay holds it.
 alerting:

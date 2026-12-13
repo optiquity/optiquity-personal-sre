@@ -138,6 +138,17 @@ fi
 say "2. Your repo settings"
 : "${REPO_NAME:=}"; prompt_default REPO_NAME "Private repo name" "personal-sre"
 : "${TARGET_DIR:=}"; prompt_default TARGET_DIR "Local directory for it" "$HOME/Developer/$REPO_NAME"
+# Make it absolute, once, here. `read` keeps a typed "~" as it is (only the shell expands it, on a command
+# line), so "~/my-sre" named a folder called "~" in the current one; and a relative path would be read
+# against wherever each later step happens to run.
+case "$TARGET_DIR" in
+  "~")    TARGET_DIR="$HOME" ;;
+  "~/"*)  TARGET_DIR="$HOME/${TARGET_DIR#"~/"}" ;;
+  "~"*)   echo "✗ $TARGET_DIR: a ~user path is not supported — give the full path" >&2; exit 2 ;;
+  /*)     ;;
+  *)      TARGET_DIR="$PWD/$TARGET_DIR" ;;
+esac
+[ "$TARGET_DIR" = / ] || TARGET_DIR="${TARGET_DIR%/}"
 : "${ROLE:=}"; prompt_default ROLE "This node's role" "workstation"
 if [ -z "$GIT_USER" ]; then
   # Only the host's login is a username. `git config user.name` is a DISPLAY name

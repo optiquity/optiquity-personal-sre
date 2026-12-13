@@ -3,6 +3,65 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-13 — the other starter tools: install audit, alert relay, monitoring setup, launcher, local checks, bootstrap
+
+**Re-check your own repo** (if you copied these before this entry):
+- re-copy `fleet-install-audit`, `fleet-local-check`, `fleet-update-check`, `gatus-mail-relay`,
+  `bootstrap-monitoring.sh`, `install-fleet-launch.sh`, `bootstrap.sh` and the tests;
+- **expect new install conflicts on remote nodes**: the audit now runs in a login shell there, so it sees
+  the `$PATH` your login files set (`.zprofile`, `.profile` and the like), not just the system folders. A
+  folder added only for interactive shells, as in `.zshrc`, is still not seen;
+- settings rows whose key, file or Tailscale pref is gone now read **DRIFT** at once. Before, they read
+  UNKNOWN and failed only after four runs, and on an `away` line never;
+- a Gatus endpoint with no `group:` now has its alerts mailed; until now each one got a 400 and was lost;
+- **do not rebuild an installed `fleet-launch` for this.** A rebuild is a new program to macOS and every
+  approval is asked for again. The new refusal (an argument holding a TAB) matters only to a caller that can
+  already run the launcher, and only for programs on its list. Build the new source on your next Mac;
+- on an Intel Mac where Homebrew lives in `/usr/local`: the old launcher installer re-owned
+  `/usr/local/etc` and `/usr/local/libexec`, which Homebrew's installer takes over there (its `install.sh`
+  lists both). Check them with `ls -ld`. The new installer leaves them alone and stops before it builds
+  anything, because the list cannot go in a folder Homebrew owns
+  ([`skeleton/launcher/README.md`](skeleton/launcher/README.md), Install; not yet tried on an Intel Mac).
+
+- **Install audit** (`fleet-install-audit`): runs on each node in a login shell (zsh on macOS, bash
+  elsewhere), locally too. Over plain SSH, a node's `$PATH` can be just the system folders, where nothing is
+  installed two ways, and then every remote node read clean. A node that does not answer keeps its earlier
+  conflicts instead of mailing "audit all clear" and forgetting them, and one whose probe hangs counts as
+  not reached instead of ending the run. A Windows node is reported as not supported instead of
+  unreachable, and is not contacted. It sets `HOMEBREW_NO_AUTO_UPDATE=1`, as the update checker does:
+  without it, every Ruby `brew` command downloads Homebrew's package data first when the copy is over 7
+  days old (Homebrew 7.0's own source), and a read must not write.
+- **Alert relay** (`gatus-mail-relay`): an endpoint with no group is mailed with the name alone in the
+  bracket. Gatus's `group:` is optional and defaults to empty, and its custom alert provider sends that
+  empty value (Gatus's README and `custom.go`; not tried against a running Gatus). The relay had refused
+  every such alert with a 400.
+- **Monitoring setup** (`bootstrap-monitoring.sh --with-timer`): asks launchd whether each job is loaded
+  before loading it. A failed load is reported with launchd's message, and the script exits 1. Before, every
+  failure printed "already loaded" and the script ended in success.
+- **Launcher** (`install-fleet-launch.sh`, `fleet-launch.c`): the installer never changes a folder that
+  already exists, and refuses a list folder anyone but root can write, or one inside a folder they can
+  (there, the list could be swapped for a hard link to another root-owned file, or its folder renamed and
+  replaced). It checks before it builds, since an installed launcher is never rebuilt. The launcher
+  refuses an argument holding a TAB or a line break; one holding a TAB matched a listed line of two
+  arguments.
+- **Prompt check** (`fleet-local-check`, `prompts`): a request that never showed a dialog and was never
+  answered counts for its first day, then is listed as *not counted*. This closes the ⛏ prompts note of
+  the 2026-12-12 entry. A failed read of the privacy log no longer moves the scan position past the window
+  it could not read.
+- **Settings reader** (`fleet-local-check`, `settings`): a key, file or Tailscale pref removed is DRIFT,
+  as the registry template always said. Tailscale leaves a pref out of its output when it is unset (8 of
+  them, in 1.106's source), so a cleared one disappears. For the readers whose names the platform defines
+  (`proc`, `unit-enabled`, `service-start`), a missing name is still UNKNOWN, and the template now says so.
+- **Mount check** (`fleet-local-check`, `mount`): compares whole mount points. `/mnt/x/` with a slash read as
+  unmounted, and a substring match could take `/mnt/x2` for `/mnt/x`.
+- **Update checker**: a missing node config exits 2 (config error), not 1, which means the email failed to
+  send.
+- **`bootstrap.sh`**: a typed `~/…` directory means your home folder, and a relative one is made absolute.
+  Used as typed, `~/my-sre` named a folder called `~` in the current one. A `~user` path is refused.
+- 22 new tests: 13 in the monitoring suite (127 in all), 5 for the launcher (21), 1 for the relay's
+  self-test, and 3 in a new `scripts/test_bootstrap.py`, which runs in CI. Every fix has a test that failed
+  against the unfixed code before it passed.
+
 ## 2026-12-13 — the update checker and container check: nothing they could not read is reported as fine
 
 **Re-check your own repo** (if you copied these tools before this entry):

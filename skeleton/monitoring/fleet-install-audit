@@ -15,7 +15,12 @@ Also reports duplicate $PATH entries and self-updating casks (informational).
 
 Nodes come from the same $HOME/.config/fleet-monitoring/fleet-nodes.conf as fleet-update-check
 (role | ssh-target | os | … — only the first three fields are used here). The audit logic is piped to each
-node's python3 over SSH, so nothing needs to be pre-installed remotely.
+node's python3 over SSH, so nothing needs to be pre-installed remotely. It runs in a LOGIN shell (zsh on
+macOS, bash elsewhere), as fleet-update-check does: sshd's own PATH holds only system folders, where no
+command can ever be installed two ways, so a non-login audit reads every remote node as clean. Windows is
+not supported (the audit reads a POSIX PATH) and is reported as such.
+A node that does not answer keeps the conflicts it had at the last full run: a laptop asleep is not
+"all clear", and its conflicts must not be forgotten and re-alerted when it wakes.
 
 Two intended triggers: after any install (a launchd WatchPaths / systemd .path unit runs it
 `--local`) and weekly (fleet-update-check folds it into the digest). Emails via fleet-mail,
@@ -73,6 +78,9 @@ for cmd, ps in prov.items():
         shadows.append({"cmd": cmd, "providers": [
             {"dir": d, "method": m} for d, m, _ in ps if m in USER or m == "system"][:6]})
 out = {"path_dups": path_dups, "shadows": sorted(shadows, key=lambda s: s["cmd"])}
+# Reading must never refresh Homebrew: every Ruby brew command downloads its package data first when the copy
+# is over 7 days old (Homebrew 7.0's brew.rb and api.rb), and that is a write. This setting skips it.
+os.environ["HOMEBREW_NO_AUTO_UPDATE"] = "1"
 brew = next((b for b in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew") if os.path.exists(b)), None)
 if brew:
     try:
@@ -106,12 +114,27 @@ def load_nodes(path):
         nodes.append({"name": parts[0], "target": parts[1], "os": parts[2]})
     return nodes, errors
 
+def reachable(node):
+    """The node answers `echo ok` (fleet-update-check's probe). A probe that hangs or cannot start is "not
+    reached", never a crash that ends the run for every other node."""
+    if node["target"] == "local":
+        return True
+    try:
+        r = subprocess.run(SSH + [node["target"], "echo ok"], capture_output=True, text=True, timeout=20)
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    return r.returncode == 0 and r.stdout.strip() == "ok"
+
 def audit_node(node):
+    # A LOGIN shell, as fleet-update-check's run_on: the audit scans $PATH, and sshd's PATH has only the
+    # system folders (a launchd job's too), so without one no shadow could ever be found.
+    shell = ["zsh", "-lc"] if node["os"] == "macos" else ["bash", "-lc"]
     try:
         if node["target"] == "local":
-            r = subprocess.run(["sh", "-lc", "python3 -"], input=NODE_AUDIT, capture_output=True, text=True, timeout=180)
+            r = subprocess.run(shell + ["python3 -"], input=NODE_AUDIT, capture_output=True, text=True, timeout=180)
         else:
-            r = subprocess.run(SSH + [node["target"], "python3 -"], input=NODE_AUDIT, capture_output=True, text=True, timeout=180)
+            r = subprocess.run(SSH + [node["target"], f"{' '.join(shell)} 'python3 -'"], input=NODE_AUDIT,
+                               capture_output=True, text=True, timeout=180)
         if r.returncode != 0 and not r.stdout:
             return {"error": (r.stderr or "audit failed").strip()[:200]}
         return json.loads(r.stdout.strip().splitlines()[-1])
@@ -129,14 +152,28 @@ def main():
     nodes, bad_lines = load_nodes(a.config)
     if a.local:
         nodes = [n for n in nodes if n["target"] == "local"]
-    blocks, conflicts = [], []
+    state_path = STATE.replace(".state", "-local.state") if a.local else STATE
+    try:
+        prev = set(json.load(open(state_path))) if os.path.exists(state_path) else set()
+    except Exception:
+        prev = set()
+    blocks, conflicts, unreached = [], [], 0
     if bad_lines:
         blocks.append("== node config — MALFORMED, these lines were not audited ==\n" +
                       "\n".join(f"  line {num}: {text!r} — needs name | target | os" for num, text in bad_lines))
         conflicts += [f"config:line{num}" for num, _ in bad_lines]
     for n in nodes:
-        if n["target"] != "local" and subprocess.run(SSH + [n["target"], "true"]).returncode != 0:
-            blocks.append(f"== {n['name']} — unreachable, skipped =="); continue
+        if n["os"] == "windows":
+            blocks.append(f"== {n['name']} (windows) — not supported: the audit reads a POSIX $PATH =="); continue
+        if not reachable(n):
+            # Not "clean": keep what it had at the last full run, so its conflicts are neither forgotten
+            # nor re-alerted when it wakes.
+            unreached += 1
+            kept = sorted(c for c in prev if c.startswith(n["name"] + ":"))
+            conflicts += kept
+            blocks.append(f"== {n['name']} — unreachable, skipped" +
+                          (f"; {len(kept)} earlier conflict(s) carried over: {', '.join(kept)} ==" if kept else " =="))
+            continue
         d = audit_node(n)
         lines = []
         if "error" in d:
@@ -159,15 +196,11 @@ def main():
     if a.dry_run:
         print(report); print(f"\nconflicts: {conflicts or 'none'}"); return 1 if conflicts else 0
 
-    state_path = STATE.replace(".state", "-local.state") if a.local else STATE
-    try:
-        prev = set(json.load(open(state_path))) if os.path.exists(state_path) else set()
-    except Exception:
-        prev = set()
     cur = set(conflicts)
     if cur != prev or a.always:
         kind, text = (("Alert", f"{len(cur)} conflict(s) — {', '.join(sorted(cur))[:60]}")
-                      if cur else ("Report", "audit all clear"))
+                      if cur else ("Report", "audit all clear" +
+                                   (f" ({unreached} node(s) not reached)" if unreached else "")))
         # fleet-mail builds the subject — never a hand-made one here (guide § 17, "Alerts a human will actually read")
         p = subprocess.run([MAILER, "--kind", kind, "--source", "Installs", "--text", text, "--body", report])
         if p.returncode != 0:

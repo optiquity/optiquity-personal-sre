@@ -468,21 +468,51 @@ class PromptCheck(unittest.TestCase):
         o, _, _ = lc.prompt_scan(self.before, {}, {"100", "201"})         # the per-user service restarted
         self.assertEqual(lc.prompt_waiting(o, self.at("11:00")), [])
 
-    def run_check(self, out, rc=0, dry=False, arg="local"):
+    def test_a_request_that_never_showed_a_dialog_stops_counting_after_a_day(self):
+        lc = self.lc
+        o, _, _ = lc.prompt_scan(self.before, {}, {"100", "200"})
+        next_day = datetime.datetime(2030, 1, 16, 17, 30)                  # 31 h after both were asked
+        waiting = lc.prompt_waiting(o, next_day)
+        self.assertEqual(len(waiting), 1, waiting)
+        self.assertIn("python3.13", waiting[0], "a request that showed a dialog counts at any age")
+        stale = lc.prompt_waiting(o, next_day, stale=True)
+        self.assertEqual(len(stale), 1, stale)
+        self.assertIn("indirect request", stale[0])
+        self.assertIn("since 2030-01-15 10:12", stale[0], "an old one shows its date")
+        self.assertEqual(len(lc.prompt_waiting(o, datetime.datetime(2030, 1, 16, 9, 30))), 2, "23 h: still counted")
+        lc.PROMPT_STALE_H = 10 ** 6                                          # planted: no limit
+        self.assertEqual(len(lc.prompt_waiting(o, next_day)), 2, "the limit is what sets it aside")
+
+    def test_the_row_is_ok_and_names_what_it_did_not_count(self):
+        only_indirect = "\n".join(l for l in TCC_LINES.splitlines() if " 12:03:15" not in l)
+        r = self.run_check(only_indirect + "\n#TCCD 0\n100\n200\n", now=datetime.datetime(2030, 1, 16, 17, 30))
+        self.assertIs(r[1], True, r)
+        self.assertIn("not counted: 1 request(s) over 24 h old that never showed a dialog", r[2])
+
+    def test_a_failed_log_read_does_not_move_the_scan_position(self):
+        # a window that was never read must be read next time, or a prompt raised in it is never seen
+        self.run_check(self.before + "\n#TCCD 0\n100\n200\n", now=self.at("10:15"))
+        r = self.run_check("log: cannot read the log store\n#TCCD 1\n100\n200\n", now=self.at("10:30"))
+        self.assertIsNone(r[1], r)
+        self.assertIn("cannot read the log store", r[2])
+        with open(self.lc.PROMPT_STATE) as f:
+            self.assertEqual(json.load(f)["prompts"]["scanned"], "2030-01-15 10:15:00")
+
+    def run_check(self, out, rc=0, dry=False, arg="local", now=None):
         lc = self.lc
         lc.IS_MAC, lc.DRY_RUN = True, dry
         lc.sh = lambda *a, **k: (rc, out, "")
-        return lc.chk_prompts("prompts", arg, now=self.at("11:00"))
+        return lc.chk_prompts("prompts", arg, now=now or self.at("11:00"))
 
     def test_the_check_alerts_and_keeps_its_scan_position(self):
-        r = self.run_check(self.before + "\n#TCCD\n100\n200\n")
+        r = self.run_check(self.before + "\n#TCCD 0\n100\n200\n")
         self.assertIs(r[1], False, r)
         self.assertIn("2 permission prompt(s) waiting", r[2])
         with open(self.lc.PROMPT_STATE) as f:
             self.assertEqual(json.load(f)["prompts"]["scanned"], "2030-01-15 11:00:00")
 
     def test_a_silent_log_is_unknown_not_clean(self):
-        r = self.run_check("#TCCD\n100\n200\n")
+        r = self.run_check("#TCCD 0\n100\n200\n")
         self.assertIsNone(r[1], r)
 
     def test_an_unreachable_mac_is_unknown(self):
@@ -490,7 +520,7 @@ class PromptCheck(unittest.TestCase):
         self.assertIsNone(r[1], r)
 
     def test_a_dry_run_does_not_advance_the_scan_position(self):
-        self.run_check(TCC_LINES + "\n#TCCD\n100\n200\n", dry=True)
+        self.run_check(TCC_LINES + "\n#TCCD 0\n100\n200\n", dry=True)
         self.assertFalse(os.path.exists(self.lc.PROMPT_STATE))
 
     def test_it_refuses_to_read_a_log_this_node_does_not_have(self):
@@ -555,13 +585,35 @@ class SettingsRegistry(unittest.TestCase):
 
     def test_a_read_that_cannot_answer_is_unknown_not_drift(self):
         self.registry("local | bad json | json-key /etc/app.json telemetry | false | 2030-01 | chosen",
-                      "local | no key | ini-key /etc/app.ini mode | strict | 2030-01 | chosen",
+                      "local | not an object | json-key /etc/list.json telemetry | false | 2030-01 | chosen",
+                      "local | unreadable | ini-key /etc/app.ini mode | strict | 2030-01 | chosen",
                       "away | anything | proc /proc/sys/net/ipv4/ip_forward | 1 | 2030-01 | chosen")
-        self.answer({"local": [("not json", 0), ("other = x", 0)], "away": ""})
+        self.answer({"local": [("not json", 0), ("[1, 2]", 0), ("cat: /etc/app.ini: Permission denied", 1)],
+                     "away": ""})
         r = self.rows()
         self.assertIsNone(r["setting: local bad json"][1])
-        self.assertIsNone(r["setting: local no key"][1])
+        self.assertIsNone(r["setting: local not an object"][1])
+        self.assertIsNone(r["setting: local unreadable"][1])
         self.assertIsNone(r["setting: away anything"][1], "a node that does not answer is UNKNOWN")
+
+    def test_a_key_or_file_removed_is_drift(self):
+        # the template's promise: "a value that is not there at all is DRIFT" — an app update that deletes
+        # the key you set puts the app back on its default, which is what the row exists to catch
+        self.registry("local | telemetry | json-key /etc/app.json telemetry | false | 2030-01 | chosen",
+                      "local | mode | ini-key /etc/app.ini mode | strict | 2030-01 | chosen",
+                      "local | gone | json-key /etc/gone.json telemetry | false | 2030-01 | chosen",
+                      "local | gone ini | ini-key /etc/gone.ini mode | strict | 2030-01 | chosen",
+                      "local | operator | tailscale-pref OperatorUser | admin | 2030-01 | chosen")
+        # Tailscale leaves a pref out when it is unset (8 are `omitempty` in 1.106's ipn/prefs.go): a cleared
+        # one disappears, and that is drift too
+        self.answer({"local": [('{"other": 1}', 0), ("other = x", 0),
+                               ("cat: /etc/gone.json: No such file or directory", 1),
+                               ("cat: /etc/gone.ini: No such file or directory", 1),
+                               ('{"WantRunning": true}', 0)]})
+        r = self.rows()
+        for name in ("telemetry", "mode", "gone", "gone ini", "operator"):
+            self.assertIs(r["setting: local " + name][1], False, r["setting: local " + name])
+            self.assertIn("found absent", r["setting: local " + name][2])
 
     def test_a_registry_value_never_reaches_a_shell_unchecked(self):
         self.registry("local | inject 1 | unit-enabled foo;rm | x | 2030-01 | t",
@@ -658,6 +710,21 @@ class LocalCheckProbes(unittest.TestCase):
         self.assertEqual(len(calls), lc.MOUNT_RETRIES, "an unmount is confirmed over several attempts")
         lc._ismount = lambda p: None
         self.assertIsNone(lc.chk_mount("m", "/mnt/x")[1], "a mount point that did not answer is UNKNOWN")
+
+    def test_a_mount_point_matches_whole_with_or_without_a_trailing_slash(self):
+        lc = self.lc
+        lc._ismount = lambda p: True
+        table = "server:/share on /mnt/x (nfs, nodev)\n/dev/sda1 on / type ext4 (rw)\n"
+        lc.sh = lambda *a, **k: (0, table, "")
+        self.assertIs(lc.chk_mount("m", "/mnt/x/")[1], True, "a trailing slash is the same mount point")
+        self.assertIs(lc.chk_mount("m", "/")[1], True, "the Linux table format")
+        lc.sh = lambda *a, **k: (0, "server:/share on /mnt/x2 (nfs)\n", "")
+        self.assertIs(lc.chk_mount("m", "/mnt/x")[1], False, "only the whole mount point matches")
+        calls = []
+        lc.sh = lambda args, **k: calls.append(args) or (0, "/mnt/x\n", "")
+        with mock.patch("shutil.which", lambda name: None):               # no `mount`: findmnt's table
+            self.assertIs(lc.chk_mount("m", "/mnt/x/")[1], True)
+        self.assertEqual(calls[0][0], "findmnt", calls)
 
     def test_mount_point_is_probed_in_a_child_with_a_time_limit(self):
         """os.path.ismount() stats the mount point; on a dead network server that blocks. In-process it
@@ -809,6 +876,114 @@ class InstallAudit(Sandbox):
         self.assertIn("line 2: 'box | local'", body)          # too few fields
         self.assertIn("line 3: '| local | macos'", body)      # a blank field
 
+    def fake_ssh(self, script):
+        """A fake `ssh` first on PATH: `script` is the shell body; "$cmd" is the remote command."""
+        fakebin = os.path.join(self.tmp, "fakebin")
+        os.makedirs(fakebin, exist_ok=True)
+        write(os.path.join(fakebin, "ssh"), "#!/bin/sh\nfor a; do cmd=$a; done\n" + script + "\n")
+        os.chmod(os.path.join(fakebin, "ssh"), 0o755)
+        return fakebin + os.pathsep + self.env["PATH"]
+
+    def test_remote_and_local_nodes_are_audited_in_a_login_shell(self):
+        # sshd's bare PATH (/usr/bin:/bin:/usr/sbin:/sbin) holds only system folders, so a shadow — two
+        # USER methods — could never be seen; and `sh -lc` on a Mac never reads the file that puts
+        # Homebrew on the PATH
+        fia = load(os.path.join(TOOLS, "fleet-install-audit"), "fleet_install_audit_shell")
+        calls = []
+        fia.subprocess = mock.Mock(run=lambda argv, **kw: calls.append(argv) or subprocess.CompletedProcess(
+            argv, 0, '{"path_dups": [], "shadows": []}', ""))
+        for target, os_ in (("mac-host", "macos"), ("pi-host", "linux"), ("local", "macos")):
+            self.assertNotIn("error", fia.audit_node({"name": "n", "target": target, "os": os_}))
+        self.assertEqual(calls[0], fia.SSH + ["mac-host", "zsh -lc 'python3 -'"])
+        self.assertEqual(calls[1], fia.SSH + ["pi-host", "bash -lc 'python3 -'"])
+        self.assertEqual(calls[2], ["zsh", "-lc", "python3 -"])
+
+    def test_a_windows_node_is_not_supported_rather_than_unreachable(self):
+        conf = os.path.join(self.tmp, "fleet-nodes.conf")
+        write(conf, "pc | pc-host | windows | winget\n")
+        called = os.path.join(self.tmp, "ssh-called")
+        path = self.fake_ssh('echo "$cmd" >> "%s"; exit 255' % called)
+        r = self.run_tool("fleet-install-audit", "--config", conf, "--dry-run", PATH=path,
+                          FLEET_INSTALL_AUDIT_STATE=os.path.join(self.tmp, "s.state"))
+        self.assertIn("not supported", r.stdout)
+        self.assertNotIn("unreachable", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(called), "a Windows node is not even contacted")
+
+    def test_a_node_whose_probe_hangs_is_unreachable_not_a_crash(self):
+        fia = load(os.path.join(TOOLS, "fleet-install-audit"), "fleet_install_audit_hang")
+
+        def hang(argv, **kw):
+            raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
+        with mock.patch.object(fia.subprocess, "run", hang):
+            self.assertFalse(fia.reachable({"name": "n", "target": "lap-host", "os": "macos"}))
+
+    def test_an_unreachable_node_keeps_its_conflicts_and_nothing_is_mailed(self):
+        conf = os.path.join(self.tmp, "fleet-nodes.conf")
+        write(conf, "laptop | lap-host | macos | brew\n")
+        state = os.path.join(self.tmp, "install-audit.state")
+        write(state, '["laptop:git"]')
+        path = self.fake_ssh("exit 255")                              # asleep
+        r = self.run_tool("fleet-install-audit", "--config", conf, PATH=path, FLEET_INSTALL_AUDIT_STATE=state)
+        self.assertEqual(self.mails(), [], "an asleep laptop is not 'audit all clear'")
+        self.assertEqual(read_json(state), ["laptop:git"], "its conflict is not forgotten")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        r = self.run_tool("fleet-install-audit", "--config", conf, "--dry-run", PATH=path,
+                          FLEET_INSTALL_AUDIT_STATE=state)
+        self.assertIn("carried over", r.stdout)
+        self.assertIn("laptop:git", r.stdout)
+
+    def test_the_node_audit_never_lets_homebrew_refresh(self):
+        # Homebrew's own source (7.0, Library/Homebrew/brew.rb and api.rb): every Ruby command downloads its
+        # package data first when the copy is over 7 days old, unless HOMEBREW_NO_AUTO_UPDATE is set
+        fia = load(os.path.join(TOOLS, "fleet-install-audit"), "fleet_install_audit_brew")
+        empty = os.path.join(self.tmp, "empty-path")
+        os.makedirs(empty)
+        real_exists, seen = os.path.exists, []
+
+        def fake_run(argv, **kw):
+            seen.append((argv[1], (kw.get("env") or os.environ).get("HOMEBREW_NO_AUTO_UPDATE")))
+            return subprocess.CompletedProcess(argv, 0, "some-cask\n" if argv[1] == "list" else "", "")
+
+        with mock.patch.dict(os.environ, {"PATH": empty}), mock.patch("subprocess.run", fake_run), \
+                mock.patch("os.path.exists", lambda p: p == "/opt/homebrew/bin/brew" or real_exists(p)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            os.environ.pop("HOMEBREW_NO_AUTO_UPDATE", None)
+            exec(fia.NODE_AUDIT, {"__name__": "node_audit"})
+        self.assertEqual(sorted({c for c, _ in seen}), ["doctor", "info", "list"], seen)
+        self.assertEqual({v for _, v in seen}, {"1"}, seen)
+
+
+class BootstrapMonitoring(Sandbox):
+    """bootstrap-monitoring.sh --with-timer, run whole in a throwaway $HOME with a fake launchctl (and a fake
+    uname, so the macOS branch runs on any CI)."""
+
+    def bootstrap(self, launchctl):
+        fakebin = os.path.join(self.tmp, "fakebin")
+        os.makedirs(fakebin, exist_ok=True)
+        write(os.path.join(fakebin, "uname"), "#!/bin/sh\necho Darwin\n")
+        write(os.path.join(fakebin, "launchctl"), "#!/bin/sh\n" + launchctl + "\n")
+        for f in ("uname", "launchctl"):
+            os.chmod(os.path.join(fakebin, f), 0o755)
+        env = dict(self.env, PATH=fakebin + os.pathsep + self.env["PATH"])
+        p = subprocess.run(["bash", os.path.join(TOOLS, "bootstrap-monitoring.sh"), "--with-timer"],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, timeout=60)
+        return p.returncode, p.stdout + p.stderr
+
+    def test_a_failed_load_is_reported_not_called_already_loaded(self):
+        rc, out = self.bootstrap('case "$1" in print) exit 113 ;; bootstrap) '
+                                 'echo "Bootstrap failed: 5: Input/output error" >&2; exit 5 ;; esac')
+        self.assertEqual(out.count("NOT loaded"), 4, out)
+        self.assertIn("Input/output error", out)
+        self.assertNotIn("already loaded", out)
+        self.assertNotEqual(rc, 0, "a job that did not load must not end in success")
+
+    def test_a_loaded_job_is_already_loaded_and_a_new_one_loads(self):
+        rc, out = self.bootstrap('[ "$1" = print ] && exit 0; exit 9')          # every job already loaded
+        self.assertEqual((rc, out.count("already loaded")), (0, 4), out)
+        rc, out = self.bootstrap('[ "$1" = print ] && exit 113; exit 0')        # none loaded yet: all load
+        self.assertEqual((rc, out.count("timer: "), out.count("already loaded")), (0, 4, 0), out)
+
 
 class UpdateCheck(Sandbox):
     def test_digest_send_path_uses_parts(self):
@@ -820,6 +995,12 @@ class UpdateCheck(Sandbox):
         self.assertTrue(subj.startswith("[Fleet/Digest/Updates] "), subj)
         r = self.run_tool("fleet-update-check", "--config", conf, "--always", FAKE_MAIL_RC="1")
         self.assertEqual(r.returncode, 1)
+
+    def test_a_missing_config_is_a_config_error_not_a_failed_send(self):
+        # its docstring: 1 = the email failed to send · 2 = config error
+        r = self.run_tool("fleet-update-check", "--config", os.path.join(self.tmp, "nope.conf"), "--dry-run")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("node config not found", r.stderr)
 
 
 

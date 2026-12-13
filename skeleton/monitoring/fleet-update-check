@@ -109,7 +109,10 @@ def read_conf(path, fields, optional=0):
 def load_nodes(path):
     """(nodes, errors)."""
     if not os.path.isfile(path):
-        sys.exit(f"fleet-update-check: node config not found: {path}  (copy fleet-nodes.conf.template)")
+        # exit 2 (config error); sys.exit(<text>) would exit 1, which here means "the email failed to send"
+        print(f"fleet-update-check: node config not found: {path}  (copy fleet-nodes.conf.template)",
+              file=sys.stderr)
+        sys.exit(2)
     rows, errs = read_conf(path, 4, optional=1)
     nodes = [{"role": r[0], "target": r[1], "os": r[2],
               "methods": [m.strip() for m in r[3].split(",") if m.strip()],

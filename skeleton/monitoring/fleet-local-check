@@ -68,7 +68,13 @@ PROMPT_WAIT_MIN means a prompt is on the screen. Only the per-user service's req
 system-wide one logs some that are never answered at all), a log with no requests and no replies is
 UNKNOWN (silence is what a broken query also prints), and the log is read with /usr/bin/log — in zsh a
 bare `log` is a built-in. A laptop that may be away: mark the row `away`. --dry-run never advances the
-scan position it keeps in $FLEET_PROMPT_STATE.
+scan position it keeps in $FLEET_PROMPT_STATE, and neither does a read of the log that failed: that window
+is read again next run, or a prompt raised in it would never be seen. Some requests never show a dialog and
+are never answered (a system agent asking for something no one is asked about), so nothing can ever close
+them: one with no dialog line and no answer counts for its first PROMPT_STALE_H hours, then is listed on the
+row as "not counted" instead of failing it for good. A request that DID show a dialog fails until answered.
+The limit is a day, not minutes, because an indirect request (iCloud Drive) logs no dialog line either, yet
+is a real prompt.
 
 WHY `settings` EXISTS (guide § 17, "Settings the platform owns"). A setting you chose can be silently
 reverted — by an OS update, a vendor agent, a settings screen. A registry of what you set, read LIVE every
@@ -76,7 +82,9 @@ run, turns each revert into a transition. Each registry line is
     <node> | <setting> | <reader> <args> | <expected> | <since> | <decided by / why>
 node = `local` or an SSH host. ROWS NAME A READER FROM A FIXED SET AND NEVER CARRY A COMMAND — a registry of
 commands would be a way to run anything on every node — and every argument must match its reader's pattern
-before it reaches a shell. One round trip per node; a value that is not there is DRIFT; a node that does not
+before it reaches a shell. One round trip per node; a value that is not there (a key, file or registry value
+removed) is DRIFT, except for the readers whose names the platform defines (proc, unit-enabled,
+service-start), where a missing one means the reader no longer matches and is UNKNOWN; a node that does not
 answer is UNKNOWN (put a laptop's rows in their own `settings` line and mark it `away`).
   macOS/Linux readers: json-key <abs file> <key> · ini-key <abs file> <key> · proc </proc/sys/…> ·
     unit-enabled <unit> · plist-key <domain> <key> · file-mode <abs path> ("600 owner:group") ·
@@ -138,7 +146,17 @@ def _ismount(path):
     rc, _, _ = sh([sys.executable, "-c", ISMOUNT, path], timeout=MOUNT_TIMEOUT)
     return True if rc == 0 else (False if rc == 1 else None)
 
+def _mount_points(tbl, out):
+    """The mount points in `mount`'s table ("<what> on <point> (opts)" on macOS, "… on <point> type …" on
+    Linux) or in `findmnt -n -o TARGET`'s (one per line)."""
+    if tbl == "findmnt":
+        return {l.strip() for l in out.splitlines() if l.strip()}
+    return {m.group(1) for m in (re.search(r" on (.+?) (?:\(|type )", l) for l in out.splitlines()) if m}
+
 def chk_mount(name, path):
+    # Compare whole mount points: a substring test called "/mnt/x/" unmounted (the table never has the
+    # slash) and would call "/mnt/x" mounted when only "/mnt/x2" is.
+    point = path.rstrip("/") or "/"
     last = ""
     for attempt in range(MOUNT_RETRIES):
         mounted = _ismount(path)
@@ -148,11 +166,12 @@ def chk_mount(name, path):
             last = "NOT mounted"
         else:
             tbl = "mount" if shutil.which("mount") else "findmnt"
-            rc, out, err = sh([tbl] + ([] if tbl == "mount" else [path]), timeout=MOUNT_TIMEOUT)
+            rc, out, err = sh([tbl] + ([] if tbl == "mount" else ["-n", "-o", "TARGET", point]),
+                              timeout=MOUNT_TIMEOUT)
             if rc != 0 or not out:
                 # The PROBE failed, not the mount. Never report this as an unmount.
                 return name, None, f"could not read the mount table ({err or 'rc=' + str(rc)})"
-            if any(path in l for l in out.splitlines()):
+            if point in _mount_points(tbl, out):
                 return name, True, "mounted"
             last = "mountpoint present but not in the mount table"
         if attempt < MOUNT_RETRIES - 1:
@@ -335,6 +354,7 @@ PROMPT_WAIT_MIN = 5
 PROMPT_STATE = os.environ.get("FLEET_PROMPT_STATE",
                               os.path.expanduser("~/.config/fleet-monitoring/permission-prompts.state"))
 PROMPT_FIRST_SCAN_H = 2     # how far back the very first scan reads
+PROMPT_STALE_H = 24         # a request with no dialog and no answer stops counting after this (docstring)
 PROMPT_PREDICATE = ('process == "tccd" AND (eventMessage BEGINSWITH "REQUEST:" OR eventMessage BEGINSWITH '
                     '"REPLY:" OR eventMessage BEGINSWITH "AUTHREQ_CTX" OR eventMessage BEGINSWITH '
                     '"AUTHREQ_SUBJECT" OR eventMessage BEGINSWITH "AUTHREQ_PROMPTING" OR eventMessage '
@@ -395,17 +415,23 @@ def prompt_scan(text, open_reqs, tccd_pids):
         open_reqs.pop(k)
     return open_reqs, requests, replies
 
-def prompt_waiting(open_reqs, now):
-    """The open requests older than PROMPT_WAIT_MIN, as readable lines (oldest first)."""
+def prompt_waiting(open_reqs, now, stale=False):
+    """The open requests older than PROMPT_WAIT_MIN, as readable lines (oldest first). stale=False: those
+    that count as a prompt waiting. stale=True: those past PROMPT_STALE_H that never showed a dialog —
+    listed, not counted."""
     out = []
     for r in sorted(open_reqs.values(), key=lambda r: r["asked"]):
         asked = datetime.datetime.strptime(r["asked"], "%Y-%m-%d %H:%M:%S")
         mins = (now - asked).total_seconds() / 60
         if mins < PROMPT_WAIT_MIN:
             continue
+        if (not r.get("prompted") and mins >= PROMPT_STALE_H * 60) != stale:
+            continue
         who = r.get("subject") or ("an indirect request (e.g. iCloud Drive)" if r["fn"].endswith("Indirect")
                                    else "an unnamed program")
-        out.append(f"{who} asks for {r.get('service', 'a permission')} — waiting since {asked:%H:%M} ({int(mins)} min)")
+        since = (f"{asked:%H:%M} ({int(mins)} min)" if mins < 1440
+                 else f"{asked:%Y-%m-%d %H:%M} ({mins / 1440:.0f} days)")
+        out.append(f"{who} asks for {r.get('service', 'a permission')} — waiting since {since}")
     return out
 
 def chk_prompts(name, arg, now=None):
@@ -422,8 +448,9 @@ def chk_prompts(name, arg, now=None):
     since = mine.get("scanned")
     start = (datetime.datetime.strptime(since, "%Y-%m-%d %H:%M:%S") - datetime.timedelta(minutes=1)
              if since else now - datetime.timedelta(hours=PROMPT_FIRST_SCAN_H))
+    # `#TCCD <status>`: the log's own exit status, so a read that failed is never taken for a quiet window
     cmd = (f"/usr/bin/log show --style compact --start {shlex.quote(start.strftime('%Y-%m-%d %H:%M:%S'))} "
-           f"--predicate {shlex.quote(PROMPT_PREDICATE)} 2>/dev/null; echo '#TCCD'; pgrep -x tccd")
+           f"--predicate {shlex.quote(PROMPT_PREDICATE)} 2>&1; echo \"#TCCD $?\"; pgrep -x tccd")
     if host:
         rc, out, err = sh(["ssh", "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", host, cmd], timeout=120)
         if rc == 255 or (rc != 0 and not out):
@@ -433,7 +460,12 @@ def chk_prompts(name, arg, now=None):
     where = host or "this Mac"
     if "#TCCD" not in out:
         return name, None, f"could not read {where}'s privacy log ({err or 'no output'})"
-    text, pids = out.split("#TCCD", 1)
+    text, rest = out.split("#TCCD", 1)
+    log_rc, _, pids = rest.partition("\n")
+    if log_rc.strip() != "0":
+        # Not read: keep the scan position, so this window is read again next run.
+        last = (text.strip().splitlines() or ["no output"])[-1][:120]
+        return name, None, f"could not read {where}'s privacy log (log exit {log_rc.strip() or '?'}: {last})"
     open_reqs, requests, replies = prompt_scan(text, mine.get("open", {}), set(pids.split()))
     mine.update(open=open_reqs, scanned=now.strftime("%Y-%m-%d %H:%M:%S"))
     if not DRY_RUN:                       # a dry run must not advance the scan position
@@ -446,10 +478,13 @@ def chk_prompts(name, arg, now=None):
         return name, None, (f"{where}'s privacy log shows no requests at all since {start:%H:%M} — its format "
                             "may have changed; cannot tell whether a prompt is waiting")
     waiting = prompt_waiting(open_reqs, now)
+    stale = prompt_waiting(open_reqs, now, stale=True)
+    note = (f"; not counted: {len(stale)} request(s) over {PROMPT_STALE_H} h old that never showed a dialog "
+            "and were never answered — " + "; ".join(stale)) if stale else ""
     if waiting:
         return name, False, (f"{len(waiting)} permission prompt(s) waiting on {where}'s screen: "
-                             + "; ".join(waiting) + " — answer it there (Screen Sharing)")
-    return name, True, f"no prompt waiting ({requests} requests, all answered)"
+                             + "; ".join(waiting) + " — answer it there (Screen Sharing)" + note)
+    return name, True, f"no prompt waiting ({requests} requests" + (")" if stale else ", all answered)") + note
 
 ABSENT = object()            # a value that is not there: for a setting you decided on, that IS the drift
 POSIX_READERS = {"json-key", "ini-key", "proc", "unit-enabled", "plist-key", "file-mode", "tailscale-pref"}
@@ -542,6 +577,8 @@ def _settings_ps_expr(reader, a):
 def settings_value(reader, a, out, rc):
     """(value | ABSENT | None, why). None = the read could not answer (UNKNOWN)."""
     text = out.strip()
+    if reader in ("json-key", "ini-key") and rc != 0 and "No such file" in text:
+        return ABSENT, ""                     # the app's config file is gone: back on its defaults — drift
     if reader in ("json-key", "tailscale-pref"):
         if rc != 0:
             return None, f"read failed (rc={rc}): {text[:60]}"
@@ -550,8 +587,12 @@ def settings_value(reader, a, out, rc):
         except ValueError:
             return None, "not valid JSON — the reader no longer matches its source"
         key = a[1] if reader == "json-key" else a[0]
-        if not isinstance(doc, dict) or key not in doc:
-            return None, f"key {key} not found — the reader no longer matches its source"
+        if not isinstance(doc, dict):
+            return None, "not a JSON object — the reader no longer matches its source"
+        if key not in doc:
+            # removed (an update deleting the key you set): the drift. Tailscale, too, leaves a pref out
+            # when it is unset (8 are `omitempty` in 1.106's ipn/prefs.go), so a cleared one disappears.
+            return ABSENT, ""
         v = doc[key]
         if isinstance(v, bool):
             return ("true" if v else "false"), ""
@@ -565,7 +606,7 @@ def settings_value(reader, a, out, rc):
             k, sep, v = ln.partition("=")
             if sep and k.strip() == a[1]:
                 return v.strip().strip('"'), ""
-        return None, f"key {a[1]} not found — the reader no longer matches its source"
+        return ABSENT, ""                     # removed from the file: the drift
     if reader == "plist-key":
         if rc == 0 and text:
             return text, ""

@@ -100,8 +100,8 @@ Three things decide when this bites:
   still unanswered after a few minutes is usually a prompt on a screen. Not always: some requests log no
   dialog and are never answered, so a check that counts them stays red for good
   ([17c](../guide/17c-case-the-check-that-stopped-the-server.md)). The `prompts` check in
-  [`skeleton/monitoring/`](../skeleton/monitoring/) alerts on unanswered requests; it does not yet set the
-  never-shown kind aside. Read that log with `/usr/bin/log`, by full
+  [`skeleton/monitoring/`](../skeleton/monitoring/) alerts on unanswered requests and, after a day, lists
+  the never-shown kind as *not counted* instead of failing for good. Read that log with `/usr/bin/log`, by full
   path: in zsh, a bare `log` is a different, built-in command.
 - **Start jobs through a small launcher you approve once and never rebuild.** macOS then charges the
   access to the launcher, so updates to what it runs no longer ask again. Let it run only the commands you

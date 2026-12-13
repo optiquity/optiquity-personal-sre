@@ -235,11 +235,13 @@ send, only the checks it covered keep their previous state, so the next run send
 
 **`prompts | <name> | local | <ssh-host>`** (macOS) alerts on a privacy prompt left waiting on a Mac's
 screen for five minutes — the failure in [guide 17c](../../guide/17c-case-the-check-that-stopped-the-server.md),
-where a scheduled job's read of a share waited on a prompt nobody could see. ⛏ Not every unanswered request
-is on a screen: a few never show a dialog and are never answered, and this check keeps counting them (17c
-says how the source fleet sets them aside after a day). It reads macOS's privacy log
-(only the per-user service's requests; a log with no traffic is UNKNOWN, not clean), keeps its scan position
-in `$FLEET_PROMPT_STATE`, and a dry run never advances it. Make it `solo` so it mails on its own, and mark a
+where a scheduled job's read of a share waited on a prompt nobody could see. Not every unanswered request
+is on a screen: a few never show a dialog and are never answered, so nothing can ever close them. One with
+no dialog and no answer counts for its first day (an iCloud Drive request logs no dialog either, yet is
+real), then is listed on the row as *not counted*; one that showed a dialog fails until it is answered. It
+reads macOS's privacy log (only the per-user service's requests; a log with no traffic is UNKNOWN, not
+clean), keeps its scan position in `$FLEET_PROMPT_STATE`, and neither a dry run nor a failed read of the
+log advances it — that window is read again next run. Make it `solo` so it mails on its own, and mark a
 laptop's row `away`. Its tests use a recorded log; prove the live path once with a real prompt. To stop the
 prompts at their source, see [`../launcher/`](../launcher/).
 
@@ -248,8 +250,9 @@ result row per registry line, so each revert alerts on its own ([guide § 17](..
 *"Settings the platform owns"*). Rows name a **reader** from a fixed set (JSON or INI keys, kernel settings,
 unit state, macOS preferences, file modes, Tailscale preferences; Windows service start types and registry
 values over SSH) and **never carry a command**; every argument is checked against its reader's pattern before
-it reaches a shell. One round trip per node; a value that is not there is **drift**; a node that does not
-answer is unknown. Template and reader list: `managed-settings.conf.template`. The `mount` probe stats the
+it reaches a shell. One round trip per node; a value that is not there is **drift** (for the readers whose
+names the platform defines — kernel settings, units, Windows services — a missing name is unknown: the
+reader no longer matches); a node that does not answer is unknown. Template and reader list: `managed-settings.conf.template`. The `mount` probe stats the
 mount point in a child process with a time limit, so a dead server cannot freeze the checker.
 
 Every check has **three outcomes**: OK, FAIL, or **UNKNOWN**, when the probe itself could not
@@ -294,7 +297,11 @@ shim shadowing a brew formula, an npm CLI vs a cask, a `pip` in `/usr/local` ove
 Whichever wins the `$PATH` race decides what runs, and upgrades silently break. `fleet-install-audit`
 scans every executable in each node's `$PATH` (it reads your `fleet-nodes.conf`, so it grows on its
 own) and flags any command backed by **2+ distinct real binaries via user methods** — the real
-conflict signal.
+conflict signal. It runs on each node in a **login shell** (zsh on macOS, bash elsewhere), so it sees the
+`$PATH` your login files set (a folder added only in `.zshrc` is not seen): a plain SSH session's `$PATH`
+can be just the system folders, where nothing is ever installed two ways, and then every
+node reads clean. A node that does not answer keeps the conflicts it had at the last full run, so a laptop
+asleep is never "all clear". Windows is not supported (the audit reads a POSIX `$PATH`) and says so.
 
 It is deliberately **low-noise**: it excludes intentional coexistences — **version managers**
 (nvm/pyenv/rbenv/asdf/…), **app-bundled CLIs** (a container tool's own bin dir), and package-manager
