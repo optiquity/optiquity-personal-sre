@@ -3,6 +3,20 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-14 — thirteen new design questions (design templates 1.8)
+
+- **Design templates 1.8**, both forms, each question a lesson from a postmortem: read **the actual records** the
+  work will handle, not just a count; **an outside service's terms**, and when they last changed; **how the existing
+  things of this kind run**, get reached, listed and watched, and why this one differs; **a file a vendor ships**,
+  and how an upgrade's copy reaches you; **where else a setting is written** that could put the old value back;
+  **every way it can be started**; **the scheduled jobs that run during a long operation**; an alert that **says
+  what failed and shows the value it saw**; **when it turns green again**, and whether the thing is fine then;
+  **prove a permission by using it**; a check that **passes on a correct input**; a test that **tells its own
+  entries apart** from the real job's; and whatever **runs with more rights than the user** runs, writes or loads
+  nothing an ordinary user can change. The short form's closing durability sentence is its own paragraph again.
+  **Re-check your own templates** if you copied them earlier; designs already written keep the version they were
+  written against.
+
 ## 2026-12-14 — clearer wording for the design questions, and one new ask (design templates 1.7)
 
 - **Design templates 1.7**, both forms: 1.6's questions reworded after an outside review. The short form's

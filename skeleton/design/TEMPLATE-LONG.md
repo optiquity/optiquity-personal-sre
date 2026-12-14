@@ -3,7 +3,7 @@
 ```
 status:           draft | agreed | superseded
 design-version:   1          # THIS document's version — bump on a MAJOR change only (D9)
-template-version: 1.7        # which template version it was written against
+template-version: 1.8        # which template version it was written against
 form:             long
 opened:           <YYYY-MM-DD>
 agreed:           <YYYY-MM-DD or em-dash>
@@ -50,6 +50,12 @@ paragraph describing the plan.
 downtime tolerance, a decision already made and not up for revisiting. **For each, say what it
 protects:** a constraint whose purpose nobody can name is the one most likely to be worked around.
 
+**If the work is planned around data that already exists, have you read the actual records it will handle,
+not just a count or a summary?** What is really there is a constraint too.
+
+**If it calls an outside service, what do that service's terms say about this use, and when did they last
+change?** Terms change; a project's README is not the service's rules.
+
 Then, for the requirement **as constrained**, give one of three verdicts and defend it:
 
 | Verdict | Meaning |
@@ -83,6 +89,9 @@ were considered at all.
 
 What will be built, and why this over the alternatives.
 
+**How do the existing things of this kind run, get reached, get listed and get watched?** Where this one
+differs from its neighbours, say why.
+
 Where the choice is a **trade rather than a right answer**, say so and name both sides. A
 future reader finding this decision surprising deserves to know it was surprising at the time
 too.
@@ -98,16 +107,21 @@ Ask specifically:
 - Can **another tool** overwrite it? A config manager, an installer, a vendor agent?
 - **Is the file you are changing generated?** If the platform writes it from something else (a
   scheduler's database, a settings screen), change what generates it. The generated file will be
-  rewritten, and the UI will go on showing the old value.
+  rewritten, and the UI will go on showing the old value. **Does a vendor ship it?** Then record what the
+  vendor's copy sets, and how an upgrade's new copy reaches you.
+- **Where else is this setting written** — a runbook, a generator, a second config — that could put the old
+  value back?
 - Does it survive a **reboot**? A **rebuild**? A **restore from backup**?
 - Does it survive the **machine being replaced**?
 - Is it recorded anywhere that a future operator would look, or only in the live system?
 - **A choice written down is not yet a mechanism.** If this work rests on a decision — a setting, an order,
   a default, a rule in a document — what, in normal use, would fail or complain if that decision were quietly
   reversed? If nothing would, add something that does, or make §6 watch it.
-- **When it first runs** — at login, at boot, on a schedule — **what must already be true** (the network is
-  up, someone is logged in to the screen, the keychain is unlocked), **and what else starts at that moment and
-  could take the same thing first** — a folder, a port, a lock, a device?
+- **Walk every way it can be started** — by hand, at login, at boot, on a schedule, by another program —
+  through the design. **When it first runs, what must already be true** (the network is up, someone is logged
+  in to the screen, the keychain is unlocked), **and what else starts at that moment and could take the same
+  thing first** — a folder, a port, a lock, a device?
+- **Before a long operation,** list every scheduled job on the machine that runs during it.
 
 **If the answer to any of these is "it would be silently undone", the design is incomplete
 until either that is prevented or §6 detects it.**
@@ -125,6 +139,8 @@ A change that can be reverted with nobody noticing is *functional*, not *done*.
   would it fail silently?
 - **Has the person who must act seen a real alert from it** — its subject line or title included, as it
   actually arrives (email, phone notification, chat)? An alert that arrives looking like noise is not a signal.
+  **Does it say what failed, and show the value it saw?**
+- **When does it turn green again — and is that the moment the thing is actually fine?**
 
 ⚠ **"We'd notice" is not an answer.** Name the mechanism.
 
@@ -140,9 +156,14 @@ should come back here as a standing prompt.)*
 Two distinct questions, both required, and a third before any one-way step:
 
 **(a) How is the work verified?** What proves it does what §1 says — by function, not by
-readback. A setting accepted is not a setting working. **And prove each test can fail:** for each
+readback. A setting accepted is not a setting working. **Prove a permission by using it,** as the account
+that needs it — a listing shows an owner, not who can read. **And prove each test can fail:** for each
 rule the work enforces, name the planted defect that makes its test fail. A test nobody has seen
-fail is as unproven as an untested alarm.
+fail is as unproven as an untested alarm. **And show it passes on a correct input** — a check that rejects
+good input is as broken as one that misses bad.
+
+**If a test reads something the real job also writes** — a log, a state file — how does it tell its own
+entries apart?
 
 **And name what your stand-ins cannot reach:** where a test uses a stand-in for the real thing (a fake
 server, a local folder in place of a cloud service, a small file in place of a large one), which
@@ -208,6 +229,9 @@ New network exposure · credentials or tokens involved · what a compromise woul
 a bug could damage · which other systems are touched.
 
 **Anything that widens reach deserves a sentence on why the widening is necessary.**
+
+**If anything runs with more rights than the user** — an admin task, `sudo`, a root service — does it run,
+write to or load anything an ordinary user can change?
 
 ## 12. Dependencies, both directions
 
