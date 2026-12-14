@@ -3,6 +3,23 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-14 — an off-site backup to cold storage, and the test rounds before it went live
+
+Text only (guide pages); no tool changed.
+- **B21 · An off-site backup to cold object storage** (new worked example): inspect before you design, since
+  a sync tool's *complete* means complete for the files it attempted; copy, check, then delete within limits
+  that refuse when they cannot measure (rclone's `--max-delete` deletes up to its limit, then stops); verify
+  every upload by the store's own checksum instead of a restore, with a durable unchecked list; judge each run
+  against a list made when it started; keys that cannot delete history; the archive tier's lifecycle traps;
+  watching from a third machine; and retiring the old tool, not pausing it. What the source fleet designed but
+  has not built is marked as such.
+- **17d · Case study — six test rounds before go-live** (new): what testing on the real NAS against the real
+  store caught that a local suite with a stand-in store did not, what got through anyway, and the rules that
+  carry over.
+
+**Re-check your own repo** if you mirror deletions with a limit: does every limit have a test that trips it,
+and does a measurement that comes back short refuse?
+
 ## 2026-12-14 — thirteen new design questions (design templates 1.8)
 
 - **Design templates 1.8**, both forms, each question a lesson from a postmortem: read **the actual records** the

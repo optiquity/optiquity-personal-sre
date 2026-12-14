@@ -130,4 +130,5 @@ installer is now tested whole, the way its user runs it.
 
 ---
 
-Next: [18 · Setup](18-setup.md).
+Next: [17d · Case study — six test rounds before go-live](17d-case-six-test-rounds.md), then
+[18 · Setup](18-setup.md).

@@ -669,7 +669,8 @@ Start with one health check and a working alert email. That single loop — some
 find out without looking — is most of the value; everything else is refinement.
 
 Next: [17a · Case study — six green checks over one broken system](17a-case-monitoring-the-proxy.md),
-[17b · Case study — it failed loudly, into a file nobody reads](17b-case-loud-into-the-void.md) and
-[17c · Case study — the health check that stopped the media server](17c-case-the-check-that-stopped-the-server.md),
+[17b · Case study — it failed loudly, into a file nobody reads](17b-case-loud-into-the-void.md),
+[17c · Case study — the health check that stopped the media server](17c-case-the-check-that-stopped-the-server.md) and
+[17d · Case study — six test rounds before go-live](17d-case-six-test-rounds.md),
 then [18 · Setup](18-setup.md) — the onboarding journey that ties everything together into a first
 working adoption.

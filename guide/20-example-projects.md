@@ -51,6 +51,11 @@ the **gated service-bootstrap** rule become concrete, plus the classic platform 
 - **[B5 · A network-mount keeper](examples/B5-network-mount-keeper.md)** — a passive scheduled job
   that keeps a network volume (NFS/SMB) mounted and re-mounts it if it drops. A minimal always-on
   service and its per-platform service-manager mapping.
+- **[B21 · An off-site backup to cold object storage](examples/B21-offsite-backup-to-cold-storage.md)** —
+  a NAS backed up nightly to an object store's archive tier, where every claim the backup makes is checked
+  by something else: the store's own checksum instead of a restore, a comparison from a third machine, a
+  deletion limit that refuses when it cannot measure, keys that cannot delete history, and the lifecycle
+  traps. Its testing story is [17d](17d-case-six-test-rounds.md).
 
 ## C · Self-hosted apps over the private mesh
 
