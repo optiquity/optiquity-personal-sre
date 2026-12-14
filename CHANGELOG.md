@@ -3,7 +3,22 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
-## 2026-12-13 — restarting the machine the sessions run on
+## 2026-12-14 — clearer wording for the design questions, and one new ask (design templates 1.7)
+
+- **Design templates 1.7**, both forms: 1.6's questions reworded after an outside review. The short form's
+  **interrupted-run question moves to rollback** (a half-finished job, not a silent undo). **Inputs:** test against
+  the sample files published by the program or format that produces the input, and other people's real files.
+  **First run:** plain examples of what must already be true, and what could be taken first (a folder, a port, a
+  lock, a device). **Real alert:** its subject line or title, as it actually arrives. **"A choice written down is not
+  yet a mechanism"** says what a decision is, and asks what in normal use would notice it reversed; if nothing
+  would, add something that does, or have detection watch it. **Constraints:** the one whose purpose nobody can name
+  is the one *most likely* to be worked around. In the long form, **plans of their own** names which plans, and now
+  also asks whether the work agrees with them or departs, and why (new, also a postmortem lesson: a change that
+  departed from a plan without saying so).
+  **Re-check your own templates** if you copied them earlier; designs already written keep the version they were
+  written against.
+
+## 2026-12-14 — restarting the machine the sessions run on
 
 - **A restart record** (`skeleton/sessions/STARTING.md`, new part E): before a restart the general session lists
   every live session from where it runs (three lists compared, not names), each lands its work, and one file in

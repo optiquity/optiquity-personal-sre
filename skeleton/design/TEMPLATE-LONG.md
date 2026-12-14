@@ -3,7 +3,7 @@
 ```
 status:           draft | agreed | superseded
 design-version:   1          # THIS document's version — bump on a MAJOR change only (D9)
-template-version: 1.6        # which template version it was written against
+template-version: 1.7        # which template version it was written against
 form:             long
 opened:           <YYYY-MM-DD>
 agreed:           <YYYY-MM-DD or em-dash>
@@ -48,7 +48,7 @@ paragraph describing the plan.
 
 **List the constraints you are actually working under** — platform edition, hardware, budget,
 downtime tolerance, a decision already made and not up for revisiting. **For each, say what it
-protects:** a constraint whose purpose nobody can name is the one that gets worked around.
+protects:** a constraint whose purpose nobody can name is the one most likely to be worked around.
 
 Then, for the requirement **as constrained**, give one of three verdicts and defend it:
 
@@ -102,11 +102,12 @@ Ask specifically:
 - Does it survive a **reboot**? A **rebuild**? A **restore from backup**?
 - Does it survive the **machine being replaced**?
 - Is it recorded anywhere that a future operator would look, or only in the live system?
-- **A decision is not a mechanism until something exercises it.** What runs that would fail if the
-  decision were reverted?
-- **When it first runs** — at login, at boot, on a schedule — **what must already be true** (the network,
-  a window server, an unlocked keychain), **and what else starts at that moment and could claim the same
-  thing first?**
+- **A choice written down is not yet a mechanism.** If this work rests on a decision — a setting, an order,
+  a default, a rule in a document — what, in normal use, would fail or complain if that decision were quietly
+  reversed? If nothing would, add something that does, or make §6 watch it.
+- **When it first runs** — at login, at boot, on a schedule — **what must already be true** (the network is
+  up, someone is logged in to the screen, the keychain is unlocked), **and what else starts at that moment and
+  could take the same thing first** — a folder, a port, a lock, a device?
 
 **If the answer to any of these is "it would be silently undone", the design is incomplete
 until either that is prevented or §6 detects it.**
@@ -122,8 +123,8 @@ A change that can be reverted with nobody noticing is *functional*, not *done*.
 - Who or what **looks** at that signal, and how often?
 - What does the failure look like from **outside** — would anything user-visible change, or
   would it fail silently?
-- **Has the person who must act seen a real alert from it** — subject line included, as it lands? An
-  alert that arrives looking like noise is not a signal.
+- **Has the person who must act seen a real alert from it** — its subject line or title included, as it
+  actually arrives (email, phone notification, chat)? An alert that arrives looking like noise is not a signal.
 
 ⚠ **"We'd notice" is not an answer.** Name the mechanism.
 
@@ -150,8 +151,9 @@ against the real thing? A stand-in that differs from the target in *how it is wr
 exactly the failures that live in that difference. **Test a script whole,** under the options and the
 shell it really runs with — not a function lifted out of it.
 
-**Which inputs will real users send?** Test against the source tool's own sample files, not only the
-owner's file.
+**Which inputs will it really receive?** Test against more than the example you have: the sample files
+published by the program or format that produces its input, and real files from other people where you can
+get them.
 
 **(b) How is the DETECTION verified?** How do we prove the §6 signal actually fires?
 
@@ -213,7 +215,9 @@ a bug could damage · which other systems are touched.
 **What will come to rely on this** — because that determines how expensive it becomes to
 change or retire later.
 
-**Does anything this work touches have a plan of its own?** Read it before building.
+**Does anything this work touches have a plan of its own** — another project's design or plan, a migration
+under way, a vendor's announced change or end-of-support date? Read it before building, and say whether this
+work agrees with it or departs from it, and why.
 
 ## 13. Lifecycle and ownership
 
