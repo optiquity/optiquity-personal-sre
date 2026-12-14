@@ -13,16 +13,59 @@ refuses to start a second server in the same folder. It starts no session in the
 is the general session's. Install it on each machine that runs sessions, through your config manager,
 then check it is installed (`command -v session-server`). The flags are Claude Code's; check them in your
 version (`claude remote-control --help`).
+
+Before starting, it waits about two minutes for Anthropic's API to accept a connection, then starts anyway and
+says so: started at login (session-server.plist.template, STARTING.md part E), the network may not be up yet.
+SESSION_NET_WAIT sets the wait in whole seconds (0 skips it); SESSION_NET_HOST the host[:port] it tries (port
+443 if none). A slow name lookup can add to the wait. A setting it cannot read is refused before anything runs.
 """
 import os
 import socket
 import subprocess
 import sys
+import time
 
 REPO = os.environ.get("SESSION_REPO") or os.getcwd()
 CAPACITY = "3"       # sessions at once: a starting value (README.md Part 1, step 8). Read once at start: raising
                      # it later means a restart, which ends every session it runs, so leave room.
 MODE = "default"     # every action asks you; move to "auto" only once the pilot shows the sessions keep your rules
+
+
+def net_settings():
+    """(host, port, wait) from SESSION_NET_HOST and SESSION_NET_WAIT; ValueError, naming the setting, if unreadable."""
+    host, port = os.environ.get("SESSION_NET_HOST", "api.anthropic.com:443"), "443"
+    if ":" in host:
+        host, _, port = host.rpartition(":")
+    if not host or not port.isdigit():
+        raise ValueError("SESSION_NET_HOST must be host or host:port, not %r" % os.environ.get("SESSION_NET_HOST"))
+    wait = os.environ.get("SESSION_NET_WAIT", "120")
+    if not wait.isdigit():
+        raise ValueError("SESSION_NET_WAIT must be a whole number of seconds, not %r" % wait)
+    return host, int(port), int(wait)
+
+
+def wait_for_network(host, port, wait):
+    """Return once host accepts a connection on port, or after about `wait` seconds; say which."""
+    if wait <= 0:
+        return
+    deadline = time.monotonic() + wait
+    said = False
+    while True:
+        left = deadline - time.monotonic()
+        try:
+            socket.create_connection((host, port), timeout=max(0.5, min(5, left))).close()
+            if said:
+                print("Network is up.")
+            return
+        except OSError:
+            if time.monotonic() >= deadline:
+                print("session-server: %s not reachable after %d s; starting anyway." % (host, wait), file=sys.stderr)
+                return
+            if not said:
+                print("Waiting for the network (about %d s at most)..." % wait)
+                said = True
+            sys.stdout.flush()
+            time.sleep(min(2, max(0.1, deadline - time.monotonic())))
 
 
 def cwd_of(pid):
@@ -53,19 +96,26 @@ def running_here():
 
 
 def main():
+    try:
+        net = net_settings()
+    except ValueError as e:
+        print("session-server: %s" % e, file=sys.stderr)
+        return 1
     if not os.path.isdir(os.path.join(REPO, ".git")):
         print("session-server: %s is not a repo's main folder (a working copy has a .git file, not a folder) — "
               "run it in the main folder, or set SESSION_REPO" % REPO, file=sys.stderr)
         return 1
     pids = running_here()
     if pids:
-        print("session-server: a session server is already running in %s (pid %s). Stop it with Ctrl-C in its "
-              "terminal first." % (REPO, ", ".join(pids)), file=sys.stderr)
+        print("session-server: a session server is already running in %s (pid %s). Stop it first: Ctrl-C in its "
+              "terminal, or, if it was started at login, `launchctl kill TERM gui/$(id -u)/<its label>` "
+              "(STARTING.md part E)." % (REPO, ", ".join(pids)), file=sys.stderr)
         return 1
+    wait_for_network(*net)
     host, name = socket.gethostname().split(".")[0], os.path.basename(os.path.realpath(REPO))
     print("Session server for %s on %s (up to %s sessions at once)." % (name, host, CAPACITY))
     print("Open a session from the Claude app and choose this server (%s · %s). Then type /project in it." % (host, name))
-    print("Stop the server: Ctrl-C.")
+    print("Stop the server: Ctrl-C (started at login: STARTING.md part E).")
     sys.stdout.flush()
     os.chdir(REPO)
     args = ["claude", "remote-control", "--spawn", "worktree", "--capacity", CAPACITY, "--permission-mode", MODE,

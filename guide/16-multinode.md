@@ -168,7 +168,9 @@ a command cannot rename a session, so `/project` hands you the `/rename` line. A
 you must counter: it tells each session it is running in a cloud container, and to push a branch of its
 own — one sentence in your rules says otherwise. ⚠ **Restarting the server ends every session it runs, for
 good.** Its options for reattaching a session cannot be combined with the ones a server needs, so land every
-session's work before you stop it, or restart its machine. Raising how many sessions it allows is one such
+session's work before you stop it, or restart its machine. For a restart, keep a **restart record** that the
+general session writes before and reads first after, and start the server at login
+([`STARTING.md`](../skeleton/sessions/STARTING.md) part E). Raising how many sessions it allows is one such
 restart, because the number is read only at start. (Seen with Claude Code 2.1.331, late 2026; check yours.)
 
 ### What it cannot do
@@ -205,6 +207,12 @@ Weeks of sessions working side by side in the source fleet, with no formal pilot
 - **A server restart is a stopping point, not a pause** (above). In the app, the machine can then show
   as *no longer available*: the app is still pointing at the server from before. Choose it again from
   the list, or quit and reopen the app.
+- **The first restart run from a record worked, with one surprise.** Every session came back, and the
+  server and the general session started at login by themselves. But the Claude desktop app, which also
+  opens at login, had the repo's folder on its own Remote Control list and took it first, so the server
+  stopped a minute after starting; it ran again once the folder was removed from the app's list and the
+  server restarted by hand. Before then the server had always been running first, so the conflict never
+  showed. Ask what else starts at the same moment and wants the same thing.
 - **A number set "for the pilot" outlives the pilot.** The server's limit of three, set to start small,
   was never revisited until the app refused a fourth session. A session started in its own terminal
   doesn't count against that limit.

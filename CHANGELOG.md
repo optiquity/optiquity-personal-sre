@@ -3,6 +3,24 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-13 — restarting the machine the sessions run on
+
+- **A restart record** (`skeleton/sessions/STARTING.md`, new part E): before a restart the general session lists
+  every live session from where it runs (three lists compared, not names), each lands its work, and one file in
+  git records how to bring each back; after it, the general session reads that file first. Terminal sessions
+  come back by name (`claude --resume <name> --remote-control <name>`, never `--continue`), server sessions fresh
+  from their status files. Includes the trap the first real restart found: the Claude desktop app can take the
+  server's folder at login.
+- **The session server at login:** a new macOS login-item template, `session-server.plist.template` (started
+  once, no KeepAlive, output to `~/Library/Logs/session-server.log`). `session-server` now waits about two
+  minutes at most for Anthropic's API to accept a connection, then starts anyway (`SESSION_NET_WAIT`,
+  `SESSION_NET_HOST`; a bad value is refused in one line before anything starts). Tests 7 → 10 checks, planted
+  defects 7 → 17, all caught.
+- **One more rule sentence** for step 7 of `skeleton/sessions/README.md`, if you keep a restart record.
+
+**Re-check your own repo** if you use the session server: re-copy `session-server` and its tests; check the Claude
+desktop app's Remote Control list does not hold your repo's folder.
+
 ## 2026-12-13 — new lessons from verified work
 
 Text only (guide and platform pages); no tool changed. Each lesson says what was verified and what

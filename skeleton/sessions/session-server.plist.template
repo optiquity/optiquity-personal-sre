@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- session-server at login, on the macOS machine that runs your sessions (STARTING.md part E).
+     Copy to ~/Library/LaunchAgents/com.example.session-server.plist, replace com.example (here and in the
+     file name), REPO_FOLDER (your repo's main folder, under your home folder) and the path to
+     session-server if you installed it elsewhere. macOS loads it at your next login; nothing needs starting.
+     Started once at each login, never restarted by launchd: no KeepAlive, because session-server refuses a
+     second server and exits 1, so KeepAlive would loop while one started by hand runs. Start it again after
+     it stops:  launchctl kickstart gui/$(id -u)/com.example.session-server
+     Stop it (ends every session it runs):  launchctl kill TERM gui/$(id -u)/com.example.session-server
+     It runs session-server by its installed path, which finds python3 and claude through the PATH set
+     here, never a versioned path, so a Claude Code update that moves the binary does not break it. Add the
+     folder your claude or python3 is in if it is not on that PATH. (Apple's /usr/bin/python3 only offers to
+     install the Command Line Tools if they are missing.) Output goes to ~/Library/Logs/session-server.log.
+     Not tested in the source fleet, so check on yours: a repo under Documents, Desktop or iCloud Drive may
+     raise a privacy prompt at login; and the job may be listed as "bash" under System Settings, General,
+     Login Items, where switching it off stops it starting, with no message. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.example.session-server</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>-c</string>
+        <string>mkdir -p "$HOME/Library/Logs"; PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" SESSION_REPO="$HOME/REPO_FOLDER" exec "$HOME/.local/bin/session-server" >>"$HOME/Library/Logs/session-server.log" 2>&amp;1</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>

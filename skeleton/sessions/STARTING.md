@@ -20,7 +20,7 @@ other sessions are running; skip what it says about working copies and locks.
 | Start something that has no folder yet | **C · a new-project session** |
 
 Not sure which? Ask the general session. **From the Claude app instead of a terminal** — any of the three,
-with `/project` to choose the project: part D.
+with `/project` to choose the project: part D. **Restarting the machine the sessions run on:** part E.
 
 - **One general session at a time.** It works in the main folder, and two sessions there would pick up
   each other's unfinished edits.
@@ -222,8 +222,8 @@ nothing uncommitted — look at its ignored files too (`git status --short --ign
 - **Opening a session in the app without choosing the server** starts an unrelated session of the app's own
   — on the machine you are using, in an empty scratch folder, outside your repo. Close it and start again,
   choosing the server.
-- **Stopping the server ends its sessions for good.** Each one also vanishes from the app, so it can't even
-  be archived. The server's options for reattaching a session (`--continue`, `--session-id`) cannot be combined
+- **Stopping the server ends its sessions for good** (to restart its machine anyway, see part E). Each one
+  also vanishes from the app, so it can't even be archived. The server's options for reattaching a session (`--continue`, `--session-id`) cannot be combined
   with the options it runs with (Claude Code 2.1.331, late 2026). So before you stop it, or restart its machine for an OS update, have every
   session on it land its work and wrap up. Afterwards, open fresh sessions and choose their projects. Each
   resumes from its project's status file. Remove the old working copies by hand, after the checks under
@@ -235,3 +235,92 @@ nothing uncommitted — look at its ignored files too (`git status --short --ign
 **Project names in a terminal:** `session-projects` lists them (`--all` for finished ones) — useful before
 `claude -w <project>` too.
 
+---
+
+## E · Restarting the machine the sessions run on
+
+An OS update, a planned power cut, a hang: any restart stops every session on the machine. A terminal session
+comes back as the same conversation; a server session does not (part D). So nobody has to remember which
+sessions were running, or how each was started, keep a **restart record**: one file in git, written before
+the restart and read first after it. In git, it survives a failed update, is in every new working copy, and
+can be read on a phone.
+
+**The record** (for example `docs/sessions/PAUSED.md`):
+
+```
+state:   paused                      (after everything is back: none paused)
+since:   <date and time>
+reason:  <an OS update, …>
+| # | Session          | Repo · project             | Ran as                     | Bring it back                                                  |
+| 1 | general          | this repo · general        | terminal, main folder      | cd <repo> && claude --resume general --remote-control general  |
+| 2 | backup           | this repo · backup-audit   | terminal, own working copy | cd <repo> && claude --worktree backup-audit --resume backup --remote-control backup |
+| 3 | <machine>-garden | this repo · garden-sensors | server (from the app)      | app → this server → /project garden-sensors → /rename …        |
+| 4 | <machine>-site   | another repo               | terminal                   | cd <that repo> && claude --resume <machine>-site --remote-control <machine>-site |
+Old server working copies to remove once every session is back: …
+```
+
+**Before the restart** (ask the general session to get the machine ready, and say why):
+
+1. **List the live sessions from where they run, not from their names.** Compare three lists: the sessions'
+   [peer list](../peer-messaging/PEER-MESSAGING.md), the running `claude` processes with their folders (`ps`,
+   `lsof`), and `git worktree list`. Write anything that shows in one list and not the others into the record.
+   In the source fleet, a list made from session names was wrong.
+2. **Each session lands its work and releases its locks.** Check each against git (nothing unpushed,
+   nothing uncommitted) and the lock list, not against its reply. Work a session keeps unlanded on purpose
+   goes into the record with where it is, so its old working copy is kept until it has been copied.
+3. **Check what else starts at login and could take the server's folder.** The Claude desktop app serves the
+   folders on its own Remote Control list. In the source fleet it had added the repo's folder there by itself,
+   apparently when that folder was trusted for Claude Code (seen once). The app opens at login too; holding the
+   repo's folder, it took it first, and the session server stopped a minute later (*"This folder is already
+   served by the Claude app on this device"*). Remove the folder from the app's list (Settings → Claude Code →
+   Remote Control → Remove folder). The source fleet also checks that list in every scheduled health check,
+   because an unplanned restart is exactly when nobody runs this step.
+4. **Before an OS update, make sure the last backup succeeded today.** Quit any app that holds a database
+   from its own menu, so it closes cleanly.
+5. **Land the record** with `state: paused`. Sessions need no closing; the restart ends them.
+
+**After the restart:**
+
+1. **Log in, and answer any permission prompt on the machine's own screen.** With full-disk encryption and no
+   automatic login, nothing of yours runs until you log in. A prompt nobody answers can stall a service
+   ([macOS](../../platforms/macos.md#the-big-macos-gotcha-privacy-prompts-nobody-answers)).
+2. **Start the general session from the record's first line** (or let the optional login item below start it).
+   It reads the record before anything else (the rule sentence, README step 7) and gives you the steps, one
+   session at a time.
+3. **Check the server is running** (its process, in the main folder) before bringing back any server session. If
+   it is not, start it: `launchctl kickstart gui/$(id -u)/<its label>` for the login item below, or
+   `session-server` in a terminal. The login item writes to `~/Library/Logs/session-server.log`; read it if the
+   server will not stay up. Check again a few minutes later: in the source fleet the server started and then
+   stopped a minute after (step 3 before the restart).
+4. **Bring each session back by its line.** A terminal session by name, with remote access on:
+   `claude --resume <name> --remote-control <name>`, or for one in its own working copy, from the repo folder,
+   `claude --worktree <folder> --resume <name> --remote-control <name>`. Never `--continue`. `--continue` opens
+   whichever conversation was used last in that folder, and another session's conversation can be stored under
+   the same folder. A server session comes back as a fresh one: open it in the app, choose its project, and it
+   resumes from its project's status file. If the app says the machine is "no longer available", see the last
+   caution in [part D](#d--from-the-claude-app-through-the-session-server).
+5. **Remove the old server working copies** only after the checks under *End it* in part D.
+6. **Set the record back to `none paused`** and land it. A record left at `paused` misleads the next restart.
+
+**The server at login, not by hand.** [`session-server.plist.template`](session-server.plist.template) is a
+macOS login item for `session-server`: started once at each login, never restarted by launchd. KeepAlive is left
+out on purpose: `session-server` refuses a second server and exits, so KeepAlive would loop while one you
+started by hand runs. It runs `session-server` by its installed path and finds `claude` through `PATH`, never a
+versioned path that an update moves. `session-server` first waits about two minutes at most for Anthropic's API
+to accept a connection, because at login the network may not be up yet, then starts anyway. Start it again after
+it stopped: `launchctl kickstart gui/$(id -u)/<its label>`; stop it, and the sessions it started:
+`launchctl kill TERM gui/$(id -u)/<its label>`. Its output goes to `~/Library/Logs/session-server.log`.
+⛏ On Linux, a systemd user unit started with your session should do the same job; not built or tested in the source
+fleet.
+
+**The general session back by itself (optional).** A second login item can open a terminal window that runs
+the general session's resume command. Terminals differ here: some can be started from the command line only
+through `open -na <Terminal>.app --args …`. Read your terminal's help, and check that the window it opens has
+your `PATH`. A terminal that updates itself can close that window, and nothing reopens it before the next
+login.
+
+*Done once in the source fleet, for an OS update. Both login items started by themselves; the server then
+stopped, because the desktop app had taken its folder, and ran again once the folder was removed and the
+server restarted by hand (step 3 before the restart came from it). Every session came back, one by a
+different route on purpose. The network wait is proven by the tests here, not yet by a slow network at
+login: the network was already up.*
