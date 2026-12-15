@@ -3,6 +3,28 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-14 — watching a backup: its own verdict, and a comparison from outside
+
+- **New check rows in `fleet-local-check`:** `backup` reads a backup's own status file (local or `host:path`)
+  and passes a finished run only if it says `ok` **with its proof**: both listings matched, every upload
+  verified, and finished within the limit. A run still going passes only while its progress moves; a time in
+  the future fails, since it would pass every freshness test for ever. The status file's contract is in the
+  monitoring README, since the skeleton has no backup tool of its own. `backup-compare` reads the result of
+  the new tool below, and fails when that result is too old.
+- **New tool `backup-compare`:** a weekly comparison of a backup's source with its store, from its own
+  listings (the source walked or listed over SSH, the store through an AWS profile you give a list-only key).
+  It uses the backup's own rclone filter file and refuses rule shapes it does not understand. It compares
+  names after Unicode normalisation and gives new files a grace period from their change time, failing when
+  most of the source changed inside it (a nightly `chmod -R` would otherwise hide every unsent file). A source
+  with nothing left to compare is an error. It can also check an archive bucket's Standard-tier size against a
+  ceiling. It writes a state file and sends no mail.
+- **Planted defects:** `tests/test_tools.py --mutants` builds twenty-eight broken copies of the two tools, and
+  CI checks that a test's assertion catches each one (a copy that merely crashes does not count).
+- `bootstrap-monitoring.sh` installs `backup-compare`; you configure and schedule it yourself.
+
+**Re-check your own repo** if a backup is watched only by its own exit code or its own "complete": does
+anything outside it count both sides?
+
 ## 2026-12-14 — one more design question, and eight wording corrections (design templates 1.8)
 
 - **Design templates 1.8, corrected the same day**, both forms: a new constraints question, *which claims here

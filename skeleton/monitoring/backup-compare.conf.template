@@ -1,0 +1,35 @@
+# backup-compare.conf — what backup-compare compares (README § Backups). Copy to
+# ~/.config/fleet-monitoring/backup-compare.conf and fill in every <placeholder>.
+# KEY = value; a # starts a comment. An unknown key is an error, never ignored.
+
+# The folder your backup copies: a local path, or host:/path, listed over SSH (key auth) with GNU find
+# at the lowest CPU priority. Check `find --version` on that host first: BusyBox's find cannot do it.
+source = <nas>:/path/to/library
+
+# Where the backup copies to, listed with `aws s3api list-objects-v2`.
+store = s3://<bucket>/<prefix>
+
+# The AWS CLI profile to list with (unset: the default credentials). Give it a key that can only read:
+# s3:ListBucket on this bucket, plus cloudwatch:GetMetricStatistics if you set standard_max_gb below.
+# Never the backup's upload key: the comparison is a second witness only if the backup cannot change
+# what it sees. Nothing here checks that the key is read-only; its policy is yours to set.
+profile = <profile>
+
+# The backup's own rclone filter file, so both sides leave out the same things. It may hold only
+# "- /dir/**", "- dir/**" and "- name" lines (and # or ; comments): any other shape stops the comparison
+# with an error. Filter flags on the backup's rclone command line are not read: keep every exclusion here.
+filters = <path to the backup's filters.txt>
+
+# yes if the backup runs rclone with --ignore-case.
+ignore_case = no
+
+# Hours a new file may go without being in the store, counted from its inode change time. With a
+# nightly backup, 48 lets one night be missed before a file is reported.
+grace_hours = 48
+
+# For an archive-tier bucket: its size in S3's Standard tier should stay near zero, and above this
+# ceiling old versions are piling up. Leave both empty to skip; set, an unreadable size is UNKNOWN.
+standard_max_gb =
+region =
+
+state = ~/.config/fleet-monitoring/backup-compare.state

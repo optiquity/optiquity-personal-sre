@@ -254,9 +254,10 @@ watching machine is down, nothing above is read.*
 In **your** repo: inspect before you design. Count both sides, and read the old tool's limits against
 your file names. Then write the copy, check and delete wrapper with its refusals; a checksum verifier with
 a durable unchecked list; the two keys and their policies; and the lifecycle rule. Test each rule against a
-planted defect on the real store. Add the daily and weekly rows to your monitoring
-([`../../skeleton/monitoring/`](../../skeleton/monitoring/)), prove each alert by its email, and do one
-restore before you rely on it.
+planted defect on the real store. Add the daily and weekly checks to your monitoring: the skeleton has a
+`backup` row that reads your backup's status file, and a `backup-compare` tool and row for the weekly
+comparison ([`../../skeleton/monitoring/`](../../skeleton/monitoring/README.md#backups-read-the-backups-own-verdict-and-check-it-from-outside)).
+Prove each alert by its email, and do one restore before you rely on it.
 
 **Related:** [B4 · Nightly backup daemon](B4-nightly-backup-daemon.md) ·
 [17d · Case study — six test rounds before go-live](../17d-case-six-test-rounds.md) ·

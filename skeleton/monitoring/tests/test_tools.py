@@ -2,6 +2,8 @@
 """Tests for the skeleton monitoring tools — stdlib only.
 
     python3 skeleton/monitoring/tests/test_tools.py        (or: python3 -m unittest discover skeleton/monitoring/tests)
+    python3 skeleton/monitoring/tests/test_tools.py --mutants   builds each planted defect into a copy of the
+                                                                backup tools and checks the tests catch it
 
 The rule these tests exist for: **exercise the send path, not just --dry-run.** A --dry-run
 never reaches the code that emails, and for four weeks an undefined name there crashed every
@@ -1953,5 +1955,560 @@ class UpdateCheckFoldsContainerErrors(Sandbox):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("container check exited 2: (nothing on stderr — see its output above)", self.mails()[0]["argv"][-1])
 
+# ---- Backups: the read-back check and the independent comparison (guide example B21) ----------------
+# --mutants builds a broken copy of a tool and points these paths at it, so the same tests must then fail.
+LOCAL_CHECK = os.environ.get("TEST_FLEET_LOCAL_CHECK", os.path.join(TOOLS, "fleet-local-check"))
+BACKUP_COMPARE = os.environ.get("TEST_BACKUP_COMPARE", os.path.join(TOOLS, "backup-compare"))
+GOOD_RUN = {"state": "done", "result": "ok", "listings_match": "yes", "uploaded": "12", "verified": "12"}
+
+
+def iso(hours_ago, now=None):
+    t = (now or time.time()) - hours_ago * 3600
+    return datetime.datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
+
+
+def fake_ssh(tmp):
+    """A PATH holding an `ssh` that runs the tool's real remote script locally (FAKE_SSH_RC: unreachable)."""
+    bin_dir = os.path.join(tmp, "bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    write(os.path.join(bin_dir, "ssh"), textwrap.dedent("""\
+        #!/bin/sh
+        [ -n "$FAKE_SSH_RC" ] && { echo "ssh: connect to host gw: Connection refused" >&2; exit "$FAKE_SSH_RC"; }
+        for last; do :; done
+        exec sh -c "$last"
+        """))
+    os.chmod(os.path.join(bin_dir, "ssh"), 0o755)
+    return bin_dir + os.pathsep + os.environ["PATH"]
+
+
+class BackupReadBack(unittest.TestCase):
+    """`backup` rows: the backup's own status file, read every run."""
+
+    def setUp(self):
+        self.lc = load(LOCAL_CHECK, "fleet_local_check_backup")
+        self.now = time.time()
+        self.tmp = tempfile.mkdtemp(prefix="backup-readback-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def v(self, st, limit=36, stall=6):
+        return self.lc.backup_verdict("b", st, self.now, limit, stall)
+
+    def test_ok_counts_only_with_its_proof(self):
+        done = dict(GOOD_RUN, finished=iso(2, self.now))
+        self.assertEqual(self.v(done)[1:], (True, f"ok at {done['finished']}: 12 uploaded, 12 verified"))
+        for key in ("listings_match", "uploaded", "verified"):
+            with self.subTest(without=key):
+                st = dict(done)
+                del st[key]
+                r = self.v(st)
+                self.assertIs(r[1], False)
+                self.assertIn(f"says ok without its proof (no {key})", r[2])
+        for change, why in [({"listings_match": "no"}, "listings_match=no"),
+                            ({"verified": "11"}, "only 11 of its 12 uploads were verified"),
+                            ({"uploaded": "twelve"}, "are not both counts")]:
+            with self.subTest(change=change):
+                r = self.v(dict(done, **change))
+                self.assertIs(r[1], False)
+                self.assertIn(why, r[2])
+        self.assertIs(self.v(dict(done, verified="15"))[1], True,
+                      "more verified than uploaded is fine: files carried over from a stopped run")
+
+    def test_a_failed_result_fails_and_says_why(self):
+        r = self.v(dict(GOOD_RUN, result="failed", why="deletions held: over the limit", finished=iso(1, self.now)))
+        self.assertIs(r[1], False)
+        self.assertIn("result failed; deletions held: over the limit", r[2])
+        self.assertIs(self.v(dict(GOOD_RUN, result="dry-run", finished=iso(1, self.now)))[1], False,
+                      "a dry run is not a backup")
+
+    def test_a_stalled_run_fails_and_a_progressing_one_passes(self):
+        running = {"state": "running", "started": iso(50, self.now)}
+        self.assertIs(self.v(dict(running, progress_updated=iso(1, self.now)))[1], True,
+                      "a run of several days that is still moving is fine")
+        r = self.v(dict(running, progress_updated=iso(7, self.now)))
+        self.assertIs(r[1], False)
+        self.assertIn("nothing has moved for 7 h (limit 6 h) — stuck?", r[2])
+        self.assertIs(self.v(dict(running, progress_updated=iso(7, self.now)), stall=12)[1], True)
+        self.assertIs(self.v(running)[1], False, "no progress time: its start time counts, and 50 h is stalled")
+        self.assertIn("cannot be read", self.v(dict(running, progress_updated="soon"))[2])
+
+    def test_a_stale_ok_fails(self):
+        r = self.v(dict(GOOD_RUN, finished=iso(40, self.now)))
+        self.assertIs(r[1], False)
+        self.assertIn("40 h ago — over the 36 h limit", r[2])
+        self.assertIs(self.v(dict(GOOD_RUN, finished="yesterday"))[1], False, "an unreadable finish time is not fresh")
+
+    def test_what_it_does_not_know_fails(self):
+        self.assertIs(self.v({})[1], False)
+        self.assertIs(self.v({"state": "paused"})[1], False)
+
+    def test_z_and_an_offset_without_a_colon_read_on_an_old_python(self):
+        """Python before 3.11 reads neither; CI runs 3.12, so its parser is made to refuse them as 3.9's does."""
+        t = datetime.datetime.fromtimestamp(self.now - 3600, datetime.timezone.utc)
+        z, nocolon = t.strftime("%Y-%m-%dT%H:%M:%SZ"), t.strftime("%Y-%m-%dT%H:%M:%S+0000")
+        real = datetime.datetime
+
+        class OldParser(real):
+            @classmethod
+            def fromisoformat(cls, s):
+                if s.endswith("Z") or re.search(r"[+-]\d{4}$", s):
+                    raise ValueError(f"Invalid isoformat string: {s!r}")
+                return real.fromisoformat(s)
+
+        with mock.patch.object(self.lc.datetime, "datetime", OldParser):
+            for when in (z, nocolon):
+                with self.subTest(finished=when):
+                    self.assertIs(self.v(dict(GOOD_RUN, finished=when))[1], True)
+
+    def test_a_utc_time_with_z_reads_and_a_future_time_does_not_pass(self):
+        z = datetime.datetime.fromtimestamp(self.now - 3600, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertIs(self.v(dict(GOOD_RUN, finished=z))[1], True, "date -u +%FT%TZ must read on any Python 3")
+        r = self.v(dict(GOOD_RUN, finished=iso(-24, self.now)))
+        self.assertEqual((r[1], "is in the future" in r[2]), (False, True), "a future time would pass for ever")
+        self.assertIs(self.v({"state": "running", "started": iso(50, self.now), "progress_updated": iso(-5, self.now)})[1],
+                      False, "a future progress time never stalls, so it must not pass")
+        self.assertIs(self.v(dict(GOOD_RUN, finished=iso(-0.05, self.now)))[1], True, "minutes of clock drift are fine")
+
+    def status(self, fields, name="st atus.txt"):
+        path = os.path.join(self.tmp, name)                     # a space: it must survive the SSH quoting
+        write(path, "".join(f"{k}={v}\n" for k, v in fields.items()))
+        return path
+
+    def test_read_from_a_file(self):
+        path = self.status(dict(GOOD_RUN, finished=iso(1)))
+        self.assertIs(self.lc.chk_backup("b", f"{path} | 36")[1], True)
+        r = self.lc.chk_backup("b", f"{self.tmp}/none.txt | 36")
+        self.assertEqual(r[1:], (False, f"{self.tmp}/none.txt does not exist — no run has been recorded"))
+        self.assertIs(self.lc.chk_backup("b", f"{path} | a day")[1], False, "a limit that is not a number fails")
+        path = self.status({"state": "running", "started": iso(20), "progress_updated": iso(8)})
+        self.assertIs(self.lc.chk_backup("b", f"{path} | 36")[1], False)
+        self.assertIs(self.lc.chk_backup("b", f"{path} | 36 | 12")[1], True, "the stall limit is the row's fourth field")
+
+    def test_read_from_another_node(self):
+        """host:path through a fake ssh that runs the tool's real remote script, so its quoting and branches run."""
+        path = self.status(dict(GOOD_RUN, finished=iso(1)))
+        with mock.patch.dict(os.environ, {"PATH": fake_ssh(self.tmp)}):
+            self.assertIs(self.lc.chk_backup("b", f"gw:{path} | 36")[1], True)
+            r = self.lc.chk_backup("b", f"gw:{self.tmp}/none.txt | 36")
+            self.assertIs(r[1], False, "a missing file on a node that answered is a failure")
+            with mock.patch.dict(os.environ, {"FAKE_SSH_RC": "255"}):
+                r = self.lc.chk_backup("b", f"gw:{path} | 36")
+            self.assertIs(r[1], None, "a node that cannot be reached is UNKNOWN, never a failure or a pass")
+            self.assertIn("could not reach gw", r[2])
+            os.chmod(path, 0)
+            try:
+                if not os.access(path, os.R_OK):                  # root reads anything
+                    r = self.lc.chk_backup("b", f"gw:{path} | 36")
+                    self.assertEqual((r[1], "cannot read it on gw" in r[2]), (None, True))
+            finally:
+                os.chmod(path, 0o644)
+
+
+class BackupComparisonReader(unittest.TestCase):
+    """`backup-compare` rows: the state backup-compare writes."""
+
+    def setUp(self):
+        self.lc = load(LOCAL_CHECK, "fleet_local_check_compare")
+        self.now = time.time()
+        self.good = {"when": iso(24, self.now), "ok": True, "source_files": 100, "pending_new": 2}
+
+    def v(self, c, days=8):
+        return self.lc.compare_verdict("c", c, self.now, days)
+
+    def test_a_clean_comparison_passes(self):
+        r = self.v(self.good)
+        self.assertIs(r[1], True)
+        self.assertIn("100 files in the source; every one past its grace period is in the store at the right size, "
+                      "and 2 newer ones are not yet due", r[2])
+        self.assertNotIn("Standard", r[2], "a ceiling not configured is not reported")
+        r = self.v(dict(self.good, standard_gb=0.4, standard_max_gb=5))
+        self.assertEqual((r[1], r[2].endswith("Standard tier 0.4 GB (ceiling 5)")), (True, True))
+
+    def test_a_comparison_that_stopped_running_fails(self):
+        r = self.v(dict(self.good, when=iso(9 * 24, self.now)))
+        self.assertIs(r[1], False)
+        self.assertIn("over 8 days ago — is its schedule still running?", r[2])
+        self.assertIs(self.v(dict(self.good, when="last week"))[1], False)
+
+    def test_problems_fail_with_their_counts(self):
+        r = self.v(dict(self.good, ok=False, missing=3, missing_first=["Movies/a.mkv"], size_differs=1,
+                        size_differs_first=["Movies/b.mkv"]))
+        self.assertIs(r[1], False)
+        self.assertIn("3 source file(s) missing from the store (first: Movies/a.mkv); "
+                      "1 stored at the wrong size (first: Movies/b.mkv)", r[2])
+        self.assertIn("no reason recorded", self.v(dict(self.good, ok=False))[2])
+        self.assertIn("the comparison failed: RuntimeError: x", self.v(dict(self.good, ok=False, error="RuntimeError: x"))[2])
+        r = self.v(dict(self.good, ok=False, standard_gb=6.0, standard_max_gb=5, standard_over="6.0 GB over"))
+        self.assertEqual((r[1], "6.0 GB over" in r[2]), (False, True))
+
+    def test_no_files_compared_or_most_files_new_fails(self):
+        r = self.v(dict(self.good, source_files=0))
+        self.assertEqual((r[1], "compared no source files" in r[2]), (False, True))
+        r = self.v(dict(self.good, ok=False, recent_over="90 of 100 files changed inside the grace period"))
+        self.assertEqual((r[1], "90 of 100" in r[2]), (False, True))
+
+    def test_an_unreadable_standard_tier_size_is_unknown(self):
+        r = self.v(dict(self.good, standard_gb=None, standard_max_gb=5, standard_error="aws cloudwatch exited 255"))
+        self.assertIs(r[1], None, "unreadable is UNKNOWN, never fine")
+        self.assertIn("so old versions could not be checked for", r[2])
+
+    def test_read_from_a_file(self):
+        tmp = tempfile.mkdtemp(prefix="compare-reader-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = os.path.join(tmp, "state")
+        self.assertIn("no comparison has run yet", self.lc.chk_backup_compare("c", f"{path} | 8")[2])
+        write(path, "{half a file")
+        self.assertIs(self.lc.chk_backup_compare("c", f"{path} | 8")[1], False)
+        write(path, json.dumps(dict(self.good, when=iso(1))))
+        self.assertIs(self.lc.chk_backup_compare("c", f"{path} | 8")[1], True)
+        self.assertIs(self.lc.chk_backup_compare("c", f"{path} | a week")[1], False)
+
+
+class BackupRowsInAConfig(LocalCheckBase):
+    def test_both_rows_parse_and_run(self):
+        st, cmp_state = os.path.join(self.tmp, "status.txt"), os.path.join(self.tmp, "compare.state")
+        write(st, "".join(f"{k}={v}\n" for k, v in dict(GOOD_RUN, finished=iso(1)).items()))
+        write(cmp_state, json.dumps({"when": iso(1), "ok": True, "source_files": 3, "pending_new": 0}))
+        self.write_conf([f"backup | nightly backup | {st} | 36", f"backup-compare | weekly comparison | {cmp_state} | 8"])
+        out = self.check("--dry-run").stdout
+        self.assertIn("[OK  ] nightly backup: ok at", out)
+        self.assertIn("[OK  ] weekly comparison:", out)
+
+
+FAKE_AWS = """#!{python}
+import json, os, sys
+with open(os.environ["FAKE_AWS_LOG"], "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+if sys.argv[1:3] == ["s3api", "list-objects-v2"]:
+    out = os.environ.get("FAKE_AWS_LIST", "null")
+    if out == "FAIL":
+        sys.exit("An error occurred (AccessDenied) when calling the ListObjectsV2 operation")
+    print(out)
+elif sys.argv[1:3] == ["cloudwatch", "get-metric-statistics"]:
+    gb = os.environ.get("FAKE_AWS_GB", "")
+    if gb == "FAIL":
+        sys.exit("Could not connect to the endpoint URL")
+    print(json.dumps({{"Datapoints": [{{"Timestamp": "2030-01-14T00:00:00Z", "Average": float(gb) * 1e9}}] if gb else []}}))
+else:
+    sys.exit(2)
+"""
+
+
+class BackupCompare(unittest.TestCase):
+    """backup-compare: the comparison in-process, then whole runs through a fake `aws` that records its arguments."""
+
+    def setUp(self):
+        self.bc = load(BACKUP_COMPARE, "backup_compare_under_test")
+        self.now = time.time()
+        self.old, self.new = self.now - 72 * 3600, self.now - 3600
+        self.tmp = tempfile.mkdtemp(prefix="backup-compare-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def cmp(self, source, store, rules=(), ic=False):
+        return self.bc.compare(source, store, list(rules), self.now, 48, ic)
+
+    def test_a_name_in_two_unicode_forms_counts_once(self):
+        composed, decomposed = "café.jpg", "café.jpg"
+        r = self.cmp({composed: (10, self.old)}, {decomposed: 10})
+        self.assertEqual((r["ok"], r["missing"], r["only_in_store"]), (True, 0, 0))
+        r = self.cmp({decomposed: (10, self.old), composed: (10, self.old)}, {composed: 10})
+        self.assertEqual(r["source_files"], 1)
+
+    def test_the_grace_period_runs_from_the_change_time(self):
+        r = self.cmp({"new.mkv": (5, self.new), "old.mkv": (5, self.old)}, {})
+        self.assertEqual((r["ok"], r["missing_first"], r["pending_new"]), (False, ["old.mkv"], 1))
+        r = self.cmp({"new.mkv": (5, self.new), "old.mkv": (5, self.old), "old2.mkv": (5, self.old)},
+                     {"old.mkv": 5, "old2.mkv": 5})
+        self.assertEqual((r["ok"], r["pending_new"]), (True, 1), "a file not yet due is not a problem")
+        r = self.cmp({"old.mkv": (5, self.old), "new.mkv": (5, self.new)}, {"old.mkv": 4, "new.mkv": 4})
+        self.assertEqual((r["ok"], r["size_differs_first"]), (False, ["old.mkv"]))
+
+    def test_an_empty_source_is_an_error(self):
+        with self.assertRaises(ValueError):
+            self.cmp({}, {"a.mkv": 1})
+        rules = self.bc.load_filters(self.filters("- .DS_Store\n"), False)
+        with self.assertRaises(ValueError, msg="a folder holding only excluded files is as empty as an unmounted one"):
+            self.cmp({".DS_Store": (1, self.old)}, {"a.mkv": 1}, rules)
+
+    def test_a_nightly_permission_sweep_fails_the_comparison(self):
+        """chmod -R renews every change time, stored files' too: the backup stopped, 3 new files were never
+        sent, and without this rule they would stay "not yet due" for ever."""
+        src = {f"f{i}.mkv": (1, self.new) for i in range(10)}
+        r = self.cmp(src, {f"f{i}.mkv": 1 for i in range(7)})
+        self.assertEqual((r["ok"], r["missing"], r["pending_new"], r["recent"]), (False, 0, 3, 10))
+        self.assertIn("10 of 10 files changed inside the grace period", r["recent_over"])
+        src = {f"o{i}.mkv": (1, self.old) for i in range(8)}
+        src.update({"n1.mkv": (1, self.new), "n2.mkv": (1, self.new)})
+        r = self.cmp(src, {f"o{i}.mkv": 1 for i in range(8)})
+        self.assertEqual((r["ok"], r["recent"]), (True, 2), "a few new files a week is the normal case")
+
+    def test_a_name_that_is_not_utf8_is_written_as_text(self):
+        r = self.cmp({"bad\udcff.mkv": (1, self.old), "a.mkv": (1, self.old), "b.mkv": (1, self.old)},
+                     {"a.mkv": 1, "b.mkv": 1})
+        self.assertEqual(r["missing_first"], ["bad\\xff.mkv"])
+        json.dumps(r, ensure_ascii=False).encode("utf-8")              # would raise on a lone surrogate
+
+    def filters(self, text):
+        path = os.path.join(self.tmp, "filters.txt")
+        write(path, text)
+        return path
+
+    def test_the_filters_apply_to_both_sides(self):
+        path = self.filters("# the backup's own list\n- /Cache/**\n- @eaDir/**\n- .DS_Store\n- ._*\n")
+        source = {"cache/x.bin": (1, self.old), "Movies/@eaDir/t.jpg": (1, self.old), "Movies/.DS_Store": (1, self.old),
+                  "Movies/._a.mkv": (1, self.old), "Movies/a.mkv": (9, self.old), "cache": (1, self.old)}
+        store = {"Movies/a.mkv": 9, "CACHE/y.bin": 3}
+        r = self.cmp(source, store, self.bc.load_filters(path, True), ic=True)
+        self.assertEqual((r["source_files"], r["missing_first"], r["store_objects"]), (2, ["cache"], 1),
+                         "a folder rule excludes what is inside the folder, not a file of the same name")
+        r = self.cmp(source, store, self.bc.load_filters(path, False))
+        self.assertIn("cache/x.bin", r["missing_first"], "without ignore_case, case counts, as in rclone")
+        r = self.cmp({"Movies/Cache/x.bin": (1, self.old), "Movies/a.mkv": (1, self.old)}, {"Movies/a.mkv": 1},
+                     self.bc.load_filters(path, True), ic=True)
+        self.assertEqual(r["missing_first"], ["Movies/Cache/x.bin"], "a /folder/** rule matches at the top only")
+        rules = self.bc.load_filters(self.filters("; an rclone comment\n# another\n- *.nfo\n"), False)
+        self.assertEqual(rules, [("name", "*.nfo")])
+
+    def test_an_unknown_filter_shape_is_an_error(self):
+        for line in ["+ keep/**", "- a/b/**", "- *.{tmp,bak}", "- /x*/**", "- y?/**", "- a\\b", "- Movies/*.nfo", "- /**",
+                     "- [^a]*.tmp", "- .**", "- dir/"]:
+            with self.subTest(line=line):
+                with self.assertRaises(ValueError):
+                    self.bc.load_filters(self.filters(line + "\n"), False)
+
+    def test_an_unreadable_folder_is_an_error_not_a_smaller_count(self):
+        src = os.path.join(self.tmp, "src")
+        os.makedirs(os.path.join(src, "locked"))
+        write(os.path.join(src, "a.txt"), "x")
+        write(os.path.join(src, "locked", "b.txt"), "y")
+        os.symlink(os.path.join(src, "a.txt"), os.path.join(src, "link"))
+        self.assertEqual(sorted(self.bc.list_local(src)), ["a.txt", "locked/b.txt"],
+                         "a symbolic link is skipped, as rclone skips it by default")
+        os.chmod(os.path.join(src, "locked"), 0)
+        try:
+            if not os.access(os.path.join(src, "locked"), os.R_OK):          # root reads anything
+                with self.assertRaises(OSError):
+                    self.bc.list_local(src)
+        finally:
+            os.chmod(os.path.join(src, "locked"), 0o755)
+
+    def test_the_local_walk_reads_the_change_time_not_the_modified_time(self):
+        src = os.path.join(self.tmp, "src")
+        os.makedirs(src)
+        write(os.path.join(src, "moved-in.mkv"), "x")
+        ten_days = time.time() - 10 * 86400
+        os.utime(os.path.join(src, "moved-in.mkv"), (ten_days, ten_days))   # a move keeps the old modified time
+        changed = self.bc.list_local(src)["moved-in.mkv"][1]
+        self.assertGreater(changed, time.time() - 600, "judged by its modified time it is missing before any run")
+
+    def test_find_records_split_on_nul_so_a_newline_cannot_split_a_name(self):
+        raw = b"10\t1700000000.5\tMovies/a.mkv\0" + b"3\t1700000001.0\tname with\nnewline\0"
+        self.assertEqual(self.bc.parse_find(raw), {"Movies/a.mkv": (10, 1700000000.5), "name with\nnewline": (3, 1700000001.0)})
+
+    # ---- whole runs --------------------------------------------------------------------------------
+    def run_tool(self, conf_extra="", *args, **env):
+        bin_dir = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        write(os.path.join(bin_dir, "aws"), FAKE_AWS.format(python=sys.executable))
+        os.chmod(os.path.join(bin_dir, "aws"), 0o755)
+        self.src = os.path.join(self.tmp, "library")
+        if not os.path.isdir(self.src):
+            os.makedirs(os.path.join(self.src, "Movies"))
+            write(os.path.join(self.src, "Movies", "a.mkv"), "123456789")
+        self.state, self.awslog = os.path.join(self.tmp, "state", "compare.state"), os.path.join(self.tmp, "aws.jsonl")
+        conf = os.path.join(self.tmp, "compare.conf")
+        write(conf, f"source = {self.src}\nstore = s3://bkt/media\nprofile = lister\ngrace_hours = 0\n"
+                    f"state = {self.state}\n" + conf_extra)
+        e = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], FAKE_AWS_LOG=self.awslog,
+                 PYTHONDONTWRITEBYTECODE="1", **env)
+        return subprocess.run([sys.executable, BACKUP_COMPARE, "--config", conf, *args], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, env=e, timeout=120)
+
+    def aws_calls(self):
+        with open(self.awslog) as f:
+            return [json.loads(l) for l in f]
+
+    def test_a_whole_run_writes_the_state_and_sends_nothing(self):
+        listing = json.dumps([["media/", 0], ["media/Movies/a.mkv", 9]])
+        r = self.run_tool("standard_max_gb = 5\nregion = eu-west-1\n", FAKE_AWS_LIST=listing, FAKE_AWS_GB="0.5")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        st = read_json(self.state)
+        self.assertEqual((st["ok"], st["source_files"], st["store_objects"], st["standard_gb"]), (True, 1, 1, 0.5),
+                         "the folder marker is not an object")
+        ls, cw = self.aws_calls()
+        self.assertEqual(ls[ls.index("--prefix") + 1], "media/")
+        self.assertIn("--profile", ls, "the named profile, never the default credentials")
+        self.assertEqual(ls[ls.index("--profile") + 1], "lister")
+        self.assertEqual(cw[cw.index("--region") + 1], "eu-west-1")
+        self.assertEqual([f for f in os.listdir(os.path.dirname(self.state))], ["compare.state"], "no temporary file left")
+        inode = os.stat(self.state).st_ino
+        self.run_tool("standard_max_gb = 5\nregion = eu-west-1\n", FAKE_AWS_LIST=listing, FAKE_AWS_GB="0.5")
+        self.assertNotEqual(os.stat(self.state).st_ino, inode, "replaced by a rename, never rewritten in place")
+
+    def test_a_missing_file_and_a_failed_listing(self):
+        r = self.run_tool(FAKE_AWS_LIST="[]")
+        self.assertEqual((r.returncode, read_json(self.state)["missing_first"]), (1, ["Movies/a.mkv"]))
+        r = self.run_tool(FAKE_AWS_LIST="FAIL")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("store listing failed", read_json(self.state).get("error", ""))
+        r = self.run_tool(FAKE_AWS_LIST="<html>not json")
+        self.assertIn("store listing did not parse", read_json(self.state).get("error", ""), "never read as an empty store")
+
+    def test_an_unreadable_standard_tier_size_is_recorded_for_the_reader(self):
+        listing = json.dumps([["media/Movies/a.mkv", 9]])
+        for gb in ("FAIL", ""):
+            with self.subTest(gb=gb):
+                r = self.run_tool("standard_max_gb = 5\nregion = eu-west-1\n", FAKE_AWS_LIST=listing, FAKE_AWS_GB=gb)
+                st = read_json(self.state)
+                self.assertEqual((r.returncode, st.get("ok"), st.get("standard_gb", "absent")), (0, True, None))
+                self.assertTrue(st.get("standard_error"))
+                lc = load(LOCAL_CHECK, "fleet_local_check_compare_run")
+                self.assertIs(lc.compare_verdict("c", st, time.time(), 8)[1], None)
+        r = self.run_tool("standard_max_gb = 5\nregion = eu-west-1\n", FAKE_AWS_LIST=listing, FAKE_AWS_GB="6")
+        self.assertEqual((r.returncode, read_json(self.state)["ok"]), (1, False))
+
+    def test_a_state_that_cannot_be_written_leaves_no_temporary_file(self):
+        self.run_tool(FAKE_AWS_LIST="[]")                         # creates the folders
+        os.remove(self.state)
+        os.makedirs(self.state)                                   # the final rename now fails
+        r = self.run_tool(FAKE_AWS_LIST="[]")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("could not write", r.stderr)
+        self.assertEqual([f for f in os.listdir(os.path.dirname(self.state)) if ".tmp." in f], [])
+
+    def test_an_empty_source_folder_fails(self):
+        os.makedirs(os.path.join(self.tmp, "library"))
+        r = self.run_tool(FAKE_AWS_LIST="[]")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("the source has no files to compare", read_json(self.state).get("error", ""))
+
+    def test_dry_run_and_config_errors_write_nothing(self):
+        r = self.run_tool("", "--dry-run", FAKE_AWS_LIST=json.dumps([["media/Movies/a.mkv", 9]]))
+        self.assertEqual((r.returncode, json.loads(r.stdout)["ok"], os.path.exists(self.state)), (0, True, False))
+        for extra in ("colour = blue\n", "standard_max_gb = 5\n", "ignore_case = maybe\n"):
+            with self.subTest(extra=extra):
+                r = self.run_tool(extra, FAKE_AWS_LIST="[]")
+                self.assertEqual((r.returncode, os.path.exists(self.state)), (2, False), r.stderr)
+        r = subprocess.run([sys.executable, BACKUP_COMPARE, "--config", os.path.join(self.tmp, "none.conf")],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 2)
+
+    @unittest.skipUnless(subprocess.run(["find", ".", "-maxdepth", "0", "-printf", ""], capture_output=True).returncode == 0,
+                         "the remote listing uses GNU find's -printf; this system's find has none (CI runs it)")
+    def test_the_remote_listing_through_ssh(self):
+        src = os.path.join(self.tmp, "lib rary")                  # a space: it must survive the SSH quoting
+        os.makedirs(os.path.join(src, "Movies"))
+        write(os.path.join(src, "Movies", "a.mkv"), "123456789")
+        with mock.patch.dict(os.environ, {"PATH": fake_ssh(self.tmp)}):
+            got = self.bc.list_remote("nas", src)
+            self.assertEqual(list(got), ["Movies/a.mkv"])
+            self.assertEqual(got["Movies/a.mkv"][0], 9)
+            self.assertAlmostEqual(got["Movies/a.mkv"][1], os.stat(os.path.join(src, "Movies", "a.mkv")).st_ctime, delta=1,
+                                   msg="find's %C@ is the change time")
+            with mock.patch.dict(os.environ, {"FAKE_SSH_RC": "255"}):
+                with self.assertRaises(RuntimeError):
+                    self.bc.list_remote("nas", src)
+
+
+# The planted defects: each builds a broken copy of a tool, runs the named test class against it, and must
+# see it FAIL. A defect the tests do not catch is a test that does not test.
+MUTANTS = [
+    ("backup-compare", "names compared without Unicode normalisation", "BackupCompare",
+     "    src = {nfc(k): v for k, v in source.items()", "    src = {k: v for k, v in source.items()"),
+    ("backup-compare", "the grace period ignored", "BackupCompare",
+     "(missing if changed < cutoff else pending).append(rel)", "missing.append(rel)"),
+    ("backup-compare", "an unknown filter shape skipped", "BackupCompare",
+     'raise ValueError(f"filter line {n}: pattern shape not understood',
+     'continue\n                raise ValueError(f"filter line {n}: pattern shape not understood'),
+    ("backup-compare", "a wildcard in a folder rule accepted", "BackupCompare",
+     "            if set(body) & WILD or", "            if False and set(body) & WILD or"),
+    ("backup-compare", "an empty source read as all backed up", "BackupCompare",
+     "    if not src:     # after the filters", "    if not source:     # after the filters"),
+    ("backup-compare", "a nightly permission sweep keeps every file not yet due", "BackupCompare",
+     "    if recent * 100 > MAX_RECENT_PCT * len(src):", "    if False:"),
+    ("backup-compare", "the sweep rule counting only unstored files", "BackupCompare",
+     "    recent = sum(1 for _, changed in src.values() if changed >= cutoff)",
+     "    recent = sum(1 for k, (_, changed) in src.items() if changed >= cutoff and k not in dst)"),
+    ("backup-compare", "a temporary file left when the write fails", "BackupCompare",
+     "        if os.path.exists(tmp):\n            os.remove(tmp)", "        pass"),
+    ("backup-compare", "the modified time used, not the change time", "BackupCompare",
+     "(st.st_size, st.st_ctime)", "(st.st_size, st.st_mtime)"),
+    ("backup-compare", "a /folder/** rule matched at any depth", "BackupCompare",
+     "            if folders[:len(want)] == want:",
+     "            if any(folders[i:i + len(want)] == want for i in range(len(folders))):"),
+    ("backup-compare", "[^...] accepted (fnmatch reads it differently from rclone)", "BackupCompare",
+     ' or "[^" in p:', ":"),
+    ("backup-compare", "the state copied over in place instead of renamed", "BackupCompare",
+     '        os.replace(tmp, cfg["state"])        # a rename', '        shutil.copyfile(tmp, cfg["state"])        # a rename'),
+    ("backup-compare", "a name that is not UTF-8 left as it is", "BackupCompare",
+     '    return [n.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace") for n in names]',
+     "    return list(names)"),
+    ("backup-compare", "an unreadable folder skipped", "BackupCompare",
+     "os.walk(root, onerror=fail)", "os.walk(root)"),
+    ("backup-compare", "a store listing that does not parse read as empty", "BackupCompare",
+     'raise RuntimeError(f"store listing did not parse: {e}")', "return {}"),
+    ("backup-compare", "the list-only key not used", "BackupCompare",
+     '    cmd += ["--profile", profile] if profile else []\n', ""),
+    ("backup-compare", "an unreadable Standard-tier size not recorded (the ceiling check skipped instead)",
+     "BackupCompare", '            if why:                          # kept apart from "error": the reader makes this UNKNOWN\n'
+     '                res["standard_error"] = why\n            elif gb > cfg["standard_max_gb"]:',
+     '            if gb is not None and gb > cfg["standard_max_gb"]:'),
+    ("fleet-local-check", "ok accepted without its proof", "BackupReadBack",
+     "    if lacking:\n", "    if lacking:\n        return name, True, 'ok'\n    if False:\n"),
+    ("fleet-local-check", "fewer verified files than uploads accepted", "BackupReadBack",
+     "    if int(ver) < int(up):", "    if False:"),
+    ("fleet-local-check", "a stalled run read as running", "BackupReadBack",
+     "        if age <= stall_h:", "        if True:"),
+    ("fleet-local-check", "a stale ok accepted", "BackupReadBack",
+     "    if age > limit:\n        return name, False, (f\"the last run finished",
+     "    if False:\n        return name, False, (f\"the last run finished"),
+    ("fleet-local-check", "a time in the future passes", "BackupReadBack",
+     "    return None if age < -FUTURE_SLACK_H else age", "    return age"),
+    ("fleet-local-check", "a trailing Z not read on an old Python", "BackupReadBack",
+     'iso = iso[:-1] + "+00:00" if iso.endswith("Z") else', 'iso = iso if iso.endswith("Z") else'),
+    ("fleet-local-check", "an offset without a colon not read on an old Python", "BackupReadBack",
+     'else re.sub(r"([+-]\\d\\d)(\\d\\d)$", r"\\1:\\2", iso)', "else iso"),
+    ("fleet-local-check", "an unreachable node read as a missing file", "BackupReadBack",
+     "    if rc != 0 or not now.isdigit():", "    if False:"),
+    ("fleet-local-check", "a comparison that stopped running not noticed", "BackupComparisonReader",
+     "    if age > limit_days * 24:", "    if False:"),
+    ("fleet-local-check", "a comparison of no files read as fine", "BackupComparisonReader",
+     '    if not c.get("source_files"):', "    if False:"),
+    ("fleet-local-check", "an unreadable Standard-tier size read as fine", "BackupComparisonReader",
+     "        return name, None, (f\"{when}: {files}, but", "        return name, True, (f\"{when}: {files}, but"),
+]
+
+
+def mutants():
+    tools = {"backup-compare": (BACKUP_COMPARE, "TEST_BACKUP_COMPARE"),
+             "fleet-local-check": (LOCAL_CHECK, "TEST_FLEET_LOCAL_CHECK")}
+    d = tempfile.mkdtemp(prefix="backup-mutants-")
+    survived = []
+    try:
+        for i, (tool, what, cls, old, new) in enumerate(MUTANTS):
+            path, var = tools[tool]
+            with open(path) as f:
+                src = f.read()
+            assert src.count(old) == 1, f"planted defect's text not found exactly once in {tool}: {old[:60]!r}"
+            broken = os.path.join(d, f"{tool}-{i}")
+            write(broken, src.replace(old, new))
+            os.chmod(broken, 0o755)
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), cls], stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=600,
+                               env=dict(os.environ, **{var: broken, "PYTHONDONTWRITEBYTECODE": "1"}))
+            # Only a failed ASSERTION counts: a copy that crashed on import or mid-test would make
+            # every planted defect look caught.
+            caught = r.returncode != 0 and re.search(r"^FAILED \(failures=\d+", r.stderr, re.M)
+            how = "caught    " if caught else ("✗ CRASHED " if r.returncode else "✗ SURVIVED")
+            print(f"  {how}  {what}  ({tool}, {cls})")
+            if not caught:
+                survived.append(what)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    print(f"\n{len(MUTANTS)} planted defects, {len(survived)} survived" + (": " + "; ".join(survived) if survived else ""))
+    return 1 if survived else 0
+
+
 if __name__ == "__main__":
+    if "--mutants" in sys.argv:
+        sys.exit(mutants())
     unittest.main(verbosity=2)

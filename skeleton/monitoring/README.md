@@ -26,6 +26,7 @@ The worked narrative is **[`guide/examples/E16-fleet-health-and-alerting.md`](..
 | `fleet-mail` | SMTP mailer — Python 3, standard library only; reads `mail.env`; used by the digest + any script alert |
 | `fleet-update-check` | the digest; reads `fleet-nodes.conf`; notify-only; local + SSH nodes. Also **reconciles** declared install methods against what is actually installed, and reports anything present-but-undeclared — a hand-maintained list only ever contains what someone remembered to add |
 | `fleet-local-check` | local-only probes Gatus can't reach; reads `local-checks.conf`; email on state change |
+| `backup-compare` | a weekly comparison of a backup's source with its store, from its own listings; writes a state file the `backup-compare` check reads (§ Backups) |
 | `fleet-install-audit` | generalized install-method conflict detector across nodes; email on state change |
 | `fleet-container-check` | pinned container images with a newer upstream release (read-only; folded into the digest) |
 | `fleet-install-audit.plist.template` | after-install WatchPaths trigger (runs the audit `--local`) |
@@ -33,7 +34,8 @@ The worked narrative is **[`guide/examples/E16-fleet-health-and-alerting.md`](..
 | `fleet-update-decisions.conf.template` | update decisions with a reason and a revisit date |
 | `fleet-composes.conf.template` | the compose stacks to check for image updates (reconciled against discovery) |
 | `fleet-nodes.conf.template` | your node inventory (`role | ssh-target | os | methods [| discovery folders]`) |
-| `local-checks.conf.template` | typed local checks (`service`, `mount`, `http`, `command`, `hash`, `synclag`, `prompts`, `settings`) and the `solo` / `away` directives |
+| `local-checks.conf.template` | typed local checks (`service`, `mount`, `http`, `command`, `hash`, `synclag`, `prompts`, `settings`, `backup`, `backup-compare`) and the `solo` / `away` directives |
+| `backup-compare.conf.template` | what `backup-compare` compares: the source, the store, the AWS profile it lists with, the backup's filter file |
 | `managed-settings.conf.template` | the settings registry the `settings` check reads: the readers, the row format, examples |
 | `fleet-local-check.plist.template` | launchd timer for the local probe (every 15 min) |
 | `mail.env.template` | SMTP secret stub for `fleet-mail` (host-local, chmod 600) |
@@ -223,7 +225,8 @@ Gatus checks anything reachable over the network. Some things aren't: a **servic
 listening port** (an outbound bridge/agent), a **local network mount**, the **monitor itself**
 (if Gatus is down it can't alert on its own outage), or a check that needs **local DB/CLI
 access**. `fleet-local-check` runs on the node that *can* see them, driven by
-`local-checks.conf` — typed checks (`service`, `mount`, `http`, `command`, `hash`, `synclag`). It
+`local-checks.conf` — typed checks (`service`, `mount`, `http`, `command`, `hash`, `synclag`, and the
+ones below). It
 emails when a check **transitions** or fails on its first run (a state file dedups), so a 15-minute
 cadence never spams.
 
@@ -289,6 +292,90 @@ Two gotchas worth internalizing (both cost real debugging):
   `synclag` checks that sync is actually happening, since a status command that never fetches reports
   "clean" while days behind. Name the sync job and it also checks that the job's last run
   succeeded, because a fresh fetch followed by a failed apply passes every fetch-based check.
+
+## Backups: read the backup's own verdict, and check it from outside
+
+When a backup stops, nothing anyone looks at changes, and a sync tool's *complete* means complete for the
+files it attempted ([B21](../../guide/examples/B21-offsite-backup-to-cold-storage.md)). Two checks watch a
+backup. Run both on a machine that is neither the source nor the store, so neither is the only witness to
+its own state.
+
+**`backup | <name> | <[host:]status file> | <max hours> [| <stall hours>]`** reads the backup's own status
+file on every run. The skeleton has no backup tool, so this is the contract your backup must meet: `KEY=value`
+lines, written to a temporary file and renamed into place, so a reader never sees half a file.
+
+| Key | Value |
+|---|---|
+| `state` | `running` while it works; `done` when it stops, for any reason |
+| `started`, `progress_updated`, `finished` | ISO 8601 times with a UTC offset (`2030-01-15T03:00:00+00:00`; `+0000` and a trailing `Z` are read too), whole seconds; a time without an offset is read as the reading node's local time |
+| `result` | `ok`, or anything else (`failed`, `refused`, `dry-run` …), which fails |
+| `why` | optional: the first problem, on one line, shown in the alert |
+| `listings_match` | `yes` when, after the copy, both sides' listings were compared and no difference was left unresolved |
+| `uploaded`, `verified` | the files sent this run, and how many files were read back from the store and matched (by the store's checksum, in B21) |
+
+A finished run passes only if its result is `ok`, the three proof keys are all there, `listings_match` is
+`yes`, `verified` is at least `uploaded` (more is fine: files carried over from a stopped run), and it
+finished within `<max hours>`. A run still going passes while `progress_updated` has moved within
+`<stall hours>` (default 6): a first upload that takes days is fine, a hung one is not. So the backup has to
+update `progress_updated` in every long phase, the read-back included. A time more than a few minutes in the
+future fails as unreadable, since it would pass every freshness test for ever (a UTC time written without
+its offset, read west of UTC, is one). A missing status file fails; one on a node SSH cannot reach is
+unknown. Pair the row with a `hash` row for each script the backup runs, so a fix is not taken as live
+until it is installed.
+
+**`backup-compare`** is a separate tool, run weekly, that compares the two sides from its **own** listings:
+the source folder (walked locally, or listed over SSH with GNU find at the lowest CPU priority) and the
+store (`aws s3api list-objects-v2`, through the AWS profile you name). Give that profile a key that can
+only read, since nothing in the tool checks it: `s3:ListBucket` on the bucket, and, for the Standard-tier
+check below, `cloudwatch:GetMetricStatistics`, which takes no resource narrower than `"*"`.
+
+- It applies the backup's own rclone filter file to both sides. It reads `- /dir/**`, `- dir/**` and
+  `- name` lines (with `#` or `;` comments) and refuses any other line, including the rclone forms it would
+  read differently (`[^…]`, `**` in a name). Filter **flags** on the backup's command line (`--exclude`,
+  `--max-size` …) are not read: put every exclusion in the file, or the files they leave out show as missing.
+- It compares names after Unicode normalisation (the same name can be stored composed on one side and
+  decomposed on the other) and sizes as stored, so a crypt or compressing remote cannot be checked this way.
+- Each new file gets a grace period from its **change** time, because a file moved into the folder keeps its
+  old modified time. If more than half the source, stored or not, changed inside the grace period, the
+  comparison fails: a scheduled job that renews every change time (`chmod -R`, `chown -R`) would otherwise
+  keep every unstored file *not yet due* for ever. So a library mostly added, copied or restored within the
+  grace period fails until it is older; expect that after a migration. A source with nothing left to compare
+  after the filters is an error, never *all backed up*: an unmounted share's folder can still hold an
+  excluded `.DS_Store`.
+- Optionally it reads the bucket's size in S3's Standard tier against a ceiling: in an archive-tier bucket
+  that size should stay near zero, and growth means old versions are piling up.
+
+It writes one state file, replaced by a rename, and sends no mail. Exit 0 ok; 1 a problem or a failed
+comparison (a bad filter file included, recorded in the state); 2 the config file is missing or wrong, and
+nothing is written.
+
+**`backup-compare | <name> | <state file> | <max days>`** reads that state. It fails on any file, past its
+grace period, that is missing from the store or a different size; on a comparison of no files; and on a
+state older than `<max days>`, which means the comparison stopped running. An unreadable Standard-tier size
+is unknown. The row is read on every run of the check, so four unknowns in a row (an hour, at a 15-minute
+cadence) turn it into a failure, worded as such, and it stays failed until the next weekly comparison reads
+the size. On a row marked `away`, unknowns never escalate.
+
+```sh
+cp backup-compare.conf.template ~/.config/fleet-monitoring/backup-compare.conf
+$EDITOR ~/.config/fleet-monitoring/backup-compare.conf
+backup-compare --dry-run            # prints the result and writes nothing
+```
+
+Then schedule it weekly (launchd's `StartCalendarInterval`, a systemd timer or cron) and add both rows. A
+scheduled job's `PATH` often lacks the directory `aws` is in (Homebrew's, on a Mac), and its SSH has no
+agent, so give it a full `PATH` and a key that loads without one; run it once from the scheduler before you
+rely on it.
+
+*Tested by the suite, and a test's assertion catches every planted defect (`tests/test_tools.py --mutants`);
+the remote listing's test needs GNU find, so it runs in CI and is skipped on macOS. The backup tests also
+pass under macOS's built-in Python 3.9, whose date parser reads neither `Z` nor `+0000` by itself (the tool
+rewrites both; a test makes CI's newer parser refuse them the same way).
+Derived from the tools that watch the source fleet's backup
+([B21](../../guide/examples/B21-offsite-backup-to-cold-storage.md)). New here, not in those tools: the
+proof keys (there, the backup checks its own proof before it writes `ok`, and the reader trusts it), the
+empty-source error, the grace-period share, and the local walk. These generalised versions have not yet
+watched a live backup.*
 
 ## Install-method audit (catch "installed two ways")
 

@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""backup-compare — compare a backup's source with its store, from their own listings, weekly.
+
+A sync tool's "complete" means complete for the files it attempted (guide example B21: a quarter of a
+library was never uploaded while the tool reported complete, found only by counting). So both sides are
+counted here from listings this tool makes itself; the backup's own report is not read at all.
+
+  · Source: a walk of the folder (local), or GNU find over SSH run at the lowest CPU priority. For each
+    file, its size and the time its inode last CHANGED.
+  · Store: `aws s3api list-objects-v2`, through the AWS profile you name. Give that profile a key that
+    can list and nothing more: a checker that can write to the store is one more thing that can damage it.
+  · Exclusions: the backup's own rclone filter file, applied to both sides. Three rule shapes are read
+    (below); a line of any other shape stops the run with an error, because guessing at it could skip
+    files the backup copies, or count files it leaves out.
+  · Names: normalised to Unicode NFC first, so a name stored composed on one side and decomposed on
+    the other is one file.
+
+What fails the comparison: a source file past its grace period that the store lacks, or holds at a
+different size. The grace period starts at the inode change time, not the modified time, since moving a
+file into the folder leaves its modified time where it was, and a moved-in file would otherwise be past
+its grace period before the backup had ever run. Reported without failing: files still inside their grace
+period, and objects the store has that the source does not (removing those is the backup's job, under its
+own limits). But if more than MAX_RECENT_PCT of the source changed inside the grace period, the comparison
+fails (see Limits). A source with no files left after the filters is an error: an unmounted share lists
+nothing, and its folder can still hold an excluded .DS_Store.
+
+Optional: the bucket's size in S3's Standard tier, read from CloudWatch and held against a ceiling. In an
+archive-tier bucket that size should stay near zero, and growth means old versions are piling up. Left
+unset, it is not read. Set, a size that cannot be read goes into `standard_error`, and the reader in
+fleet-local-check shows the row as UNKNOWN, not as passing.
+
+Output: one JSON state file, replaced atomically. No mail is sent from here; fleet-local-check's
+`backup-compare` row reads the state on its own schedule, so every alert leaves by the same tested path,
+and a state that has grown too old (this job stopped) fails that row as well.
+
+Config (KEY = value; default ~/.config/fleet-monitoring/backup-compare.conf, override --config):
+    source          = /path  or  host:/path    the folder the backup copies (host = an SSH host)
+    store           = s3://bucket/prefix       where it copies to
+    profile         = <profile>                AWS CLI profile (optional; unset = the default credentials)
+    filters         = /path/to/filters.txt     the backup's own rclone filter file (optional)
+    ignore_case     = no                       yes if the backup runs rclone with --ignore-case
+    grace_hours     = 48                       a new file is not due until it is this old
+    standard_max_gb =                          set to check the Standard-tier size against a ceiling
+    region          =                          the bucket's region (needed for the Standard-tier read)
+    state           = ~/.config/fleet-monitoring/backup-compare.state
+
+Filter rules understood (rclone's filter syntax, exclusions only):
+    - /dir/**      a folder at the top of the source (one or more literal path parts)
+    - dir/**       a folder of that name at any depth (one literal path part)
+    - name         a file name at any depth; * ? and [...] are allowed
+Lines starting with # or ; are comments. Anything else (an include rule, a slash anywhere else, ** in a
+name, {a,b}, [^…], a backslash, a wildcard in a folder rule, or `- dir/`) stops the run with an error.
+Filter FLAGS on the backup's rclone command line (--exclude, --max-size, --max-age, --exclude-if-present …)
+are not read: put every exclusion in the file, or this tool will call those files missing.
+
+Limits: sizes are compared as stored, so a crypt or compressing rclone remote cannot be checked this way.
+Two source files whose names differ only in Unicode form count as one. More than MAX_RECENT_PCT of the
+source with a change time inside the grace period, stored or not, fails the comparison: a job that renews
+every file's change time (chmod -R, chown -R) would otherwise keep every unstored file "not yet due" for
+ever. So a library mostly added, copied or restored within the grace period fails until it is older.
+
+The remote listing needs GNU find (-printf): check `find --version` on the source first.
+Exit: 0 ok · 1 a problem, or a failed comparison (a bad filter file included; recorded in the state) ·
+2 the config file is missing or wrong (nothing written).
+Flags: --dry-run (print the result; write no state).
+"""
+import argparse, datetime, fnmatch, json, os, re, shlex, shutil, stat, subprocess, sys, time, unicodedata
+
+DEFAULT_CONFIG = os.path.expanduser("~/.config/fleet-monitoring/backup-compare.conf")
+DEFAULTS = {"profile": "", "filters": "", "ignore_case": "no", "grace_hours": "48", "standard_max_gb": "",
+            "region": "", "state": "~/.config/fleet-monitoring/backup-compare.state"}
+MAX_RECENT_PCT = 50        # more of the source than this changed inside the grace period fails (compare())
+REMOTE = re.compile(r"^([^\s/:~]{2,}):([/~].*)$")    # host:/path or host:~/path (as fleet-local-check)
+WILD = set("*?[")
+
+
+class ConfigError(Exception):
+    pass
+
+
+def nfc(s):
+    return unicodedata.normalize("NFC", s)
+
+
+def read_conf(path):
+    if not os.path.isfile(path):
+        raise ConfigError(f"config not found: {path}")
+    cfg = dict(DEFAULTS)
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            k, sep, v = line.partition("=")
+            if not sep or k.strip() not in set(DEFAULTS) | {"source", "store"}:
+                raise ConfigError(f"{path} line {n} is not a known KEY = value: {line!r}")
+            cfg[k.strip()] = v.strip()
+    for k in ("source", "store"):
+        if not cfg.get(k):
+            raise ConfigError(f"{path} has no {k} =")
+    m = re.match(r"^s3://([^/]+)/?(.*)$", cfg["store"])
+    if not m:
+        raise ConfigError(f"store must be s3://bucket/prefix, not {cfg['store']!r}")
+    prefix = m.group(2).strip("/")
+    cfg["bucket"], cfg["prefix"] = m.group(1), (prefix + "/" if prefix else "")
+    if cfg["ignore_case"] not in ("yes", "no"):
+        raise ConfigError(f"ignore_case must be yes or no, not {cfg['ignore_case']!r}")
+    try:
+        cfg["grace_hours"] = float(cfg["grace_hours"])
+        cfg["standard_max_gb"] = float(cfg["standard_max_gb"]) if cfg["standard_max_gb"] else None
+    except ValueError as e:
+        raise ConfigError(f"a number did not read: {e}")
+    if cfg["standard_max_gb"] is not None and not cfg["region"]:
+        raise ConfigError("standard_max_gb is set but region is not (the Standard-tier read needs it)")
+    cfg["state"] = os.path.expanduser(cfg["state"])
+    return cfg
+
+
+def load_filters(path, ignore_case):
+    """[(kind, pattern)] from the filter file; raises ValueError on a line whose shape is not one of the three."""
+    rules = []
+    with open(path, encoding="utf-8") as f:
+        for n, raw in enumerate(f, 1):
+            line = raw.strip()
+            if not line or line.startswith(("#", ";")):           # rclone's two comment marks
+                continue
+            if not line.startswith("- "):
+                raise ValueError(f"filter line {n}: only '- ' exclusion rules are understood: {line!r}")
+            p = line[2:].strip()
+            p = p.lower() if ignore_case else p
+            if set(p) & set("{}\\") or "[^" in p:
+                # {a,b} and \\ escapes have no fnmatch equivalent; [^a] means "not a" to rclone but
+                # "^ or a" to fnmatch, which would drop files rclone copies from both sides of the count
+                raise ValueError(f"filter line {n}: {{a,b}}, [^…] and backslashes are not understood: {p!r}")
+            if p.startswith("/") and p.endswith("/**") and len(p) > 4:
+                kind, body = "rootdir", p[1:-3]
+            elif p.endswith("/**") and len(p) > 3 and "/" not in p[:-3]:
+                kind, body = "anydir", p[:-3]
+            elif "/" not in p and "**" not in p:     # rclone's ** crosses folders: not a name rule
+                rules.append(("name", p))
+                continue
+            else:
+                raise ValueError(f"filter line {n}: pattern shape not understood: {p!r}")
+            if set(body) & WILD or "" in body.split("/"):
+                raise ValueError(f"filter line {n}: a folder rule must name its folder literally: {p!r}")
+            rules.append((kind, body))
+    return rules
+
+
+def excluded(rel, rules, ignore_case):
+    path = rel.lower() if ignore_case else rel
+    parts = path.split("/")
+    folders = parts[:-1]
+    for kind, p in rules:
+        if kind == "rootdir":
+            want = p.split("/")
+            if folders[:len(want)] == want:
+                return True
+        elif kind == "anydir" and p in folders:
+            return True
+        elif kind == "name" and fnmatch.fnmatchcase(parts[-1], p):
+            return True
+    return False
+
+
+def compare(source, store, rules, now, grace_hours, ignore_case=False):
+    """source: {rel: (size, changed)}; store: {rel: size}. The result dict (pure: testable)."""
+    src = {nfc(k): v for k, v in source.items() if not excluded(k, rules, ignore_case)}
+    dst = {nfc(k): v for k, v in store.items() if not excluded(k, rules, ignore_case)}
+    if not src:     # after the filters: an unmounted share's folder can still hold an excluded .DS_Store
+        raise ValueError(f"the source has no files to compare ({len(source)} listed, all excluded or none) — "
+                         "an unmounted share lists nothing, and nothing is not 'all backed up'")
+    cutoff = now - grace_hours * 3600
+    missing, pending, differ = [], [], []
+    recent = sum(1 for _, changed in src.values() if changed >= cutoff)
+    for rel, (size, changed) in src.items():
+        if rel not in dst:
+            (missing if changed < cutoff else pending).append(rel)
+        elif dst[rel] != size and changed < cutoff:
+            differ.append(rel)
+    only = [k for k in dst if k not in src]
+    res = {"source_files": len(src), "store_objects": len(dst),
+           "missing": len(missing), "missing_first": shown(sorted(missing)[:10]),
+           "size_differs": len(differ), "size_differs_first": shown(sorted(differ)[:10]),
+           "pending_new": len(pending), "recent": recent,
+           "only_in_store": len(only), "only_in_store_first": shown(sorted(only)[:5]),
+           "ok": not missing and not differ}
+    # A job that touches every file's inode (a nightly chmod -R, chown -R or ACL refresh) keeps every change
+    # time inside the grace period, stored files included, and then nothing can ever be called missing.
+    if recent * 100 > MAX_RECENT_PCT * len(src):
+        res["ok"] = False
+        res["recent_over"] = (f"{recent} of {len(src)} files changed inside the grace period — over "
+                              f"{MAX_RECENT_PCT}%: does a scheduled job renew every file's change time, or was "
+                              "most of the library added or restored just now?")
+    return res
+
+
+def shown(names):
+    """Names as text that is safe to write and mail: bytes that are not UTF-8 become \\x.. escapes."""
+    return [n.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace") for n in names]
+
+
+def list_local(root):
+    """{rel: (size, change time)} for every regular file under root. Symbolic links are left out (rclone
+    does not copy them unless told to). A folder that cannot be read raises: os.walk would otherwise pass
+    over it quietly, and the files inside would drop out of the count rather than show as missing."""
+    def fail(e):
+        raise e
+    out = {}
+    for d, _, files in os.walk(root, onerror=fail):
+        for fn in files:
+            st = os.lstat(os.path.join(d, fn))
+            if stat.S_ISREG(st.st_mode):
+                out[os.path.relpath(os.path.join(d, fn), root).replace(os.sep, "/")] = (st.st_size, st.st_ctime)
+    return out
+
+
+def parse_find(raw):
+    """Parse GNU find's `%s\\t%C@\\t%P\\0` output. Records end in NUL, so a name holding a newline stays whole."""
+    out = {}
+    for rec in raw.decode("utf-8", "surrogateescape").split("\0"):
+        if not rec:
+            continue
+        size, changed, rel = rec.split("\t", 2)
+        out[rel] = (int(size), float(changed))
+    return out
+
+
+def list_remote(host, path):
+    q = ('"$HOME"/' + shlex.quote(path[2:])) if path.startswith("~/") else shlex.quote(path)
+    cmd = f"cd {q} && nice -n 19 find . -type f -printf '%s\\t%C@\\t%P\\0'"    # %C@ = inode change time
+    p = subprocess.run(["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", host, cmd],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=4 * 3600)
+    if p.returncode != 0:
+        raise RuntimeError(f"source listing failed (rc={p.returncode}): {p.stderr.decode(errors='replace')[:200]}")
+    return parse_find(p.stdout)
+
+
+def aws_cli():
+    return shutil.which("aws") or "aws"
+
+
+def list_store(bucket, prefix, profile):
+    cmd = [aws_cli(), "s3api", "list-objects-v2", "--bucket", bucket, "--output", "json",
+           "--query", "Contents[].[Key,Size]"]
+    cmd += ["--prefix", prefix] if prefix else []
+    cmd += ["--profile", profile] if profile else []
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=3600)
+    if p.returncode != 0:
+        raise RuntimeError(f"store listing failed (rc={p.returncode}): {p.stderr.decode(errors='replace')[:200]}")
+    try:
+        rows = json.loads(p.stdout or b"null") or []
+        return {k[len(prefix):]: int(s) for k, s in rows if not k.endswith("/")}   # "dir/" keys hold no file
+    except (ValueError, TypeError) as e:          # unparseable output must not pass for an empty bucket
+        raise RuntimeError(f"store listing did not parse: {e}")
+
+
+def standard_gb(bucket, region, profile):
+    """(size in GB, None) when CloudWatch answers with a datapoint; (None, the reason) otherwise."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cmd = [aws_cli(), "cloudwatch", "get-metric-statistics", "--namespace", "AWS/S3",
+           "--metric-name", "BucketSizeBytes", "--dimensions", f"Name=BucketName,Value={bucket}",
+           "Name=StorageType,Value=StandardStorage", "--start-time", (now - datetime.timedelta(days=3)).isoformat(),
+           "--end-time", now.isoformat(), "--period", "86400", "--statistics", "Average",
+           "--region", region, "--output", "json"] + (["--profile", profile] if profile else [])
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    if p.returncode != 0:
+        err = p.stderr.decode("utf-8", "replace").strip().splitlines()
+        return None, f"aws cloudwatch exited {p.returncode}: {(err[-1] if err else '(no stderr)')[:120]}"
+    try:
+        pts = sorted(json.loads(p.stdout).get("Datapoints", []), key=lambda d: d["Timestamp"])
+    except (ValueError, AttributeError, KeyError, TypeError) as e:
+        return None, f"the CloudWatch reply could not be parsed: {e}"
+    if not pts:
+        return None, "no Standard-tier datapoint from CloudWatch for the past 3 days"
+    return round(pts[-1]["Average"] / 1e9, 1), None
+
+
+def run(cfg):
+    res = {"when": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
+    started = time.time()
+    try:
+        ic = cfg["ignore_case"] == "yes"
+        rules = load_filters(os.path.expanduser(cfg["filters"]), ic) if cfg["filters"] else []
+        remote = REMOTE.match(cfg["source"])
+        source = list_remote(*remote.groups()) if remote else list_local(os.path.expanduser(cfg["source"]))
+        store = list_store(cfg["bucket"], cfg["prefix"], cfg["profile"])
+        res.update(compare(source, store, rules, time.time(), cfg["grace_hours"], ic))
+        if cfg["standard_max_gb"] is not None:
+            gb, why = standard_gb(cfg["bucket"], cfg["region"], cfg["profile"])
+            res.update(standard_gb=gb, standard_max_gb=cfg["standard_max_gb"])
+            if why:                          # kept apart from "error": the reader makes this UNKNOWN
+                res["standard_error"] = why
+            elif gb > cfg["standard_max_gb"]:
+                res["ok"] = False
+                res["standard_over"] = (f"{gb} GB in the Standard tier, over the {cfg['standard_max_gb']:g} GB "
+                                        "ceiling — are old versions piling up?")
+    except Exception as e:                   # any failure is written down, so the reader fails the row
+        res.update(ok=False, error=shown([f"{type(e).__name__}: {e}"])[0][:300])
+    res["seconds"] = int(time.time() - started)
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Compare a backup's source with its store, from their own listings.")
+    ap.add_argument("--config", default=os.environ.get("BACKUP_COMPARE_CONFIG", DEFAULT_CONFIG))
+    ap.add_argument("--dry-run", action="store_true", help="print the result; write no state")
+    a = ap.parse_args()
+    try:
+        cfg = read_conf(a.config)
+    except ConfigError as e:
+        print(f"backup-compare: {e}", file=sys.stderr)
+        return 2
+    res = run(cfg)
+    text = json.dumps(res, indent=1)         # ASCII with \\u escapes: any name can be written
+    if a.dry_run:
+        print(text)
+        return 0 if res.get("ok") else 1
+    os.makedirs(os.path.dirname(cfg["state"]) or ".", exist_ok=True)
+    tmp = f"{cfg['state']}.tmp.{os.getpid()}"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+        os.replace(tmp, cfg["state"])        # a rename: the reader sees the old file or the new one
+    except OSError as e:                     # the state goes stale, and the reader fails it in time
+        print(f"backup-compare: could not write {cfg['state']}: {e}", file=sys.stderr)
+        return 1
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return 0 if res.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

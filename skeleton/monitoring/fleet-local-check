@@ -31,6 +31,10 @@ Config (default $HOME/.config/fleet-monitoring/local-checks.conf, override --con
                                                         Mac's screen for PROMPT_WAIT_MIN minutes?
       settings | <name> | <registry file>               every setting you DECIDED to keep, read LIVE on its
                                                         node: one result row per registry line
+      backup  | <name> | <[host:]status file> | <max hours> [| <stall hours>]   a backup's own status file:
+                                                        its last run FINISHED, PROVED ok, within <max hours>?
+      backup-compare | <name> | <state file> | <max days>   backup-compare's result: every file in the
+                                                        store at the right size, compared within <max days>?
     Two directives change how a named check ALERTS, not what it checks:
       solo    | <name>      it mails on its OWN (an alert you want as its own message). It stays in the
                             combined digest's body, but no longer triggers the digest — one event, one mail.
@@ -90,6 +94,17 @@ answer is UNKNOWN (put a laptop's rows in their own `settings` line and mark it 
     unit-enabled <unit> · plist-key <domain> <key> · file-mode <abs path> ("600 owner:group") ·
     tailscale-pref <PrefName>
   Windows readers (PowerShell over SSH, one batch): service-start <service> · reg-value <HKLM:\\path> <name>
+
+WHY `backup` AND `backup-compare` EXIST (guide example B21). Nothing a person sees changes when a backup
+stops, and a tool's "complete" is the tool's opinion. `backup` reads the backup's own status file every run:
+KEY=value lines (the contract is in README.md) — state=running|done, started, progress_updated, finished
+(ISO 8601), result, why, and three proof keys: listings_match=yes, uploaded=<n>, verified=<n>. result=ok
+counts only WITH its proof (the listings matched, and every upload was verified); a run still going counts
+only while its progress moved within <stall hours> (default BACKUP_STALL_H). A time more than FUTURE_SLACK_H
+ahead is unreadable, so it fails. An SSH failure is UNKNOWN; a missing status file FAILS. `backup-compare`
+reads the state that the separate backup-compare tool writes from its OWN listings of both sides. A state
+older than <max days> means that job stopped, and FAILS too; an unreadable Standard-tier size is UNKNOWN,
+never fine.
 
 Exit: 0 all ok · 1 one or more failing · 3 an email failed to send (the checks it covered keep their
 previous state, so the next run sends it again; every other check's state is saved).
@@ -735,8 +750,168 @@ def chk_settings(name, arg):
               f"{unread} unreadable" + (f", {len(errors)} malformed line(s)" if errors else ""))
     return results + [(name, True, detail)]
 
+FUTURE_SLACK_H = 0.1        # a time up to 6 minutes ahead is clock drift; further ahead, unreadable
+BACKUP_STALL_H = 6          # a running backup whose progress has not moved for this long is reported as hung
+BACKUP_PROOF = ("listings_match", "uploaded", "verified")   # "ok" counts only with these (docstring)
+
+def _hours_since(iso, now):
+    """Hours since an ISO 8601 time; without a UTC offset it is read as this node's local time. A trailing
+    Z and an offset without a colon (+0000, as `date +%z` prints it) are rewritten first: fromisoformat
+    reads neither before Python 3.11. None when it cannot be read, or lies more than FUTURE_SLACK_H ahead:
+    a time in the future would pass every freshness test for ever."""
+    try:
+        iso = iso[:-1] + "+00:00" if iso.endswith("Z") else re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", iso)
+        t = datetime.datetime.fromisoformat(iso).timestamp()
+    except (AttributeError, TypeError, ValueError):
+        return None
+    age = (now - t) / 3600.0
+    return None if age < -FUTURE_SLACK_H else age
+
+def _status_remote(host, path):
+    """(text, that node's clock, None), or (None, None, why); why is "MISSING" when there is no such file."""
+    q = ('"$HOME"/' + shlex.quote(path[2:])) if path.startswith("~/") else shlex.quote(path)
+    script = (f'echo "#NOW $(date +%s)"; if [ -r {q} ]; then echo "#FOUND"; cat {q}; '
+              f"elif [ -e {q} ]; then echo '#UNREADABLE'; else echo '#MISSING'; fi")
+    rc, out, err = sh(["ssh", "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", host, script], timeout=25)
+    lines = out.splitlines()
+    now = next((l[5:].strip() for l in lines if l.startswith("#NOW ")), "")
+    if rc != 0 or not now.isdigit():
+        return None, None, f"could not reach {host} ({(err or f'rc={rc}').strip()[:60]})"
+    if "#FOUND" in lines:
+        return "\n".join(lines[lines.index("#FOUND") + 1:]), float(now), None
+    if "#UNREADABLE" in lines:
+        return None, None, f"cannot read it on {host}"
+    return None, None, "MISSING"
+
+def backup_verdict(name, st, now, limit, stall_h):
+    """The verdict on a backup's status file (KEY=value fields, already parsed). Pure: testable."""
+    if not st:
+        return name, False, "the status file is empty — no run has been recorded"
+    state, started = st.get("state"), st.get("started", "?")
+    if state == "running":
+        when = st.get("progress_updated") or st.get("started")
+        age = _hours_since(when, now)
+        if age is None:
+            return name, False, f"running, but its progress time {when!r} cannot be read, or is in the future"
+        if age <= stall_h:
+            return name, True, f"started {started}; last moved {age:.1f} h ago"
+        return name, False, (f"started {started}; nothing has moved for {age:.0f} h "
+                             f"(limit {stall_h:g} h) — stuck?")
+    if state != "done":
+        return name, False, f"state {state!r} is not one this check knows (running or done)"
+    finished = st.get("finished", "?")
+    if st.get("result") != "ok":
+        why = f"; {st['why']}" if st.get("why") else ""
+        return name, False, f"{finished}: result {st.get('result', 'missing')}{why}"
+    # "ok" counts only with its proof, because a tool's "complete" is the tool's opinion (guide example B21).
+    lacking = [k for k in BACKUP_PROOF if k not in st]
+    if lacking:
+        return name, False, f"{finished}: says ok without its proof (no {', '.join(lacking)})"
+    up, ver = st["uploaded"], st["verified"]
+    if st["listings_match"] != "yes":
+        return name, False, f"{finished}: says ok, but listings_match={st['listings_match']}"
+    if not (up.isdigit() and ver.isdigit()):
+        return name, False, f"{finished}: says ok, but uploaded={up!r} and verified={ver!r} are not both counts"
+    if int(ver) < int(up):
+        return name, False, f"{finished}: says ok, but only {ver} of its {up} uploads were verified"
+    age = _hours_since(st.get("finished"), now)
+    if age is None:
+        return name, False, f"says ok, but its finish time {finished!r} cannot be read, or is in the future"
+    if age > limit:
+        return name, False, (f"the last run finished {finished}, {age:.0f} h ago — over the {limit:g} h "
+                             "limit; is its schedule still running?")
+    return name, True, f"ok at {finished}: {up} uploaded, {ver} verified"
+
+def chk_backup(name, arg):
+    path, _, rest = (p.strip() for p in arg.partition("|"))
+    hours, _, stall = (p.strip() for p in rest.partition("|"))
+    try:
+        limit, stall_h = float(hours), (float(stall) if stall else BACKUP_STALL_H)
+    except ValueError:
+        return name, False, f"max hours {hours!r} or stall hours {stall!r} is not a number"
+    remote = REMOTE_PATH.match(path)
+    if remote:
+        text, now, why = _status_remote(*remote.groups())
+    else:
+        now, why = time.time(), None
+        try:
+            with open(os.path.expanduser(path), encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except FileNotFoundError:
+            text, why = None, "MISSING"
+        except OSError as e:
+            text, why = None, f"cannot read {path} ({e})"
+    if why == "MISSING":
+        return name, False, f"{path} does not exist — no run has been recorded"
+    if why:
+        return name, None, f"{why} — whether the backup ran is unknown"
+    st = {}
+    for line in text.splitlines():
+        k, sep, v = line.partition("=")
+        if sep and k.strip():
+            st[k.strip()] = v.strip()
+    return backup_verdict(name, st, now, limit, stall_h)
+
+def _first(c, key):
+    return str((c.get(key) or [""])[0])[:70]
+
+def compare_verdict(name, c, now, limit_days):
+    """The verdict on backup-compare's state (parsed JSON). Pure: testable."""
+    if not isinstance(c, dict):
+        return name, False, "the state is not a comparison result"
+    when = c.get("when", "?")
+    age = _hours_since(c.get("when"), now)
+    if age is None:
+        return name, False, f"the comparison's time {when!r} cannot be read, or is in the future"
+    if age > limit_days * 24:
+        return name, False, (f"the last comparison ran {when}, over {limit_days:g} days ago — "
+                             "is its schedule still running?")
+    if c.get("error"):
+        return name, False, f"the comparison failed: {c['error']}"
+    if not c.get("ok"):
+        bad = []
+        if c.get("missing"):
+            bad.append(f"{c['missing']} source file(s) missing from the store (first: {_first(c, 'missing_first')})")
+        if c.get("size_differs"):
+            bad.append(f"{c['size_differs']} stored at the wrong size (first: {_first(c, 'size_differs_first')})")
+        for k in ("standard_over", "recent_over"):
+            if c.get(k):
+                bad.append(c[k])
+        return name, False, f"{when}: " + ("; ".join(bad) or "not ok, and no reason recorded")
+    if not c.get("source_files"):
+        return name, False, f"{when}: says ok, but compared no source files"
+    newer = f", and {c['pending_new']} newer ones are not yet due" if c.get("pending_new") else ""
+    files = (f"{c.get('source_files')} files in the source; every one past its grace period is in the store "
+             f"at the right size{newer}")
+    if c.get("standard_max_gb") is not None and c.get("standard_gb") is None:
+        # Unreadable is UNKNOWN, never fine: four unknown runs in a row then fail, worded as such.
+        return name, None, (f"{when}: {files}, but the Standard-tier size could not be read "
+                            f"({c.get('standard_error') or 'no reason recorded'}), "
+                            "so old versions could not be checked for")
+    std = (f"; Standard tier {c['standard_gb']} GB (ceiling {c['standard_max_gb']:g})"
+           if c.get("standard_max_gb") is not None else "")
+    return name, True, f"{when}: {files}{std}"
+
+def chk_backup_compare(name, arg):
+    path, _, days = (p.strip() for p in arg.partition("|"))
+    try:
+        limit = float(days)
+    except ValueError:
+        return name, False, f"max days {days!r} is not a number"
+    try:
+        with open(os.path.expanduser(path), encoding="utf-8") as f:
+            c = json.load(f)
+    except FileNotFoundError:
+        return name, False, f"{path} does not exist — no comparison has run yet"
+    except ValueError as e:
+        return name, False, f"{path} is not a comparison result ({e})"
+    except OSError as e:
+        return name, None, f"cannot read {path} ({e})"
+    return compare_verdict(name, c, time.time(), limit)
+
 DISPATCH = {"service": chk_service, "mount": chk_mount, "http": chk_http, "command": chk_command,
-            "hash": chk_hash, "synclag": chk_synclag, "prompts": chk_prompts, "settings": chk_settings}
+            "hash": chk_hash, "synclag": chk_synclag, "prompts": chk_prompts, "settings": chk_settings,
+            "backup": chk_backup, "backup-compare": chk_backup_compare}
 
 DIRECTIVES = ("solo", "away")
 

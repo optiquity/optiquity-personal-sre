@@ -2,7 +2,7 @@
 # bootstrap-monitoring.sh — stand up the fleet-monitoring tools on THIS node.
 #
 # Run on your ALWAYS-ON node (the one that SSHes out to the rest of the fleet). Idempotent:
-# installs the five CLIs, seeds config + secret stubs (never clobbering ones you've filled), and
+# installs the six CLIs, seeds config + secret stubs (never clobbering ones you've filled), and
 # — with --with-timer — loads four launchd jobs: the weekly update digest, the daily security-only
 # check, the ~15-min local health probe, and the after-install WatchPaths audit trigger. Deploying Gatus itself and its
 # config is a separate, node-specific step (see README.md § Gatus), because Gatus usually runs
@@ -31,7 +31,8 @@ install -m 755 "$HERE/fleet-update-check"   "$BIN/fleet-update-check"
 install -m 755 "$HERE/fleet-local-check"    "$BIN/fleet-local-check"
 install -m 755 "$HERE/fleet-install-audit"  "$BIN/fleet-install-audit"
 install -m 755 "$HERE/fleet-container-check" "$BIN/fleet-container-check"
-echo "installed: fleet-mail, fleet-update-check, fleet-local-check, fleet-install-audit, fleet-container-check (in $BIN)"
+install -m 755 "$HERE/backup-compare"       "$BIN/backup-compare"     # seeded and scheduled by hand: README § Backups
+echo "installed: fleet-mail, fleet-update-check, fleet-local-check, fleet-install-audit, fleet-container-check, backup-compare (in $BIN)"
 
 seed() {  # src dest mode — never overwrite a file you've already filled in
   if [ -e "$2" ]; then echo "kept existing: $2"; else install -m "$3" "$1" "$2"; echo "seeded:  $2  (edit me)"; fi
