@@ -3,6 +3,19 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-14 — one more design question, and eight wording corrections (design templates 1.8)
+
+- **Design templates 1.8, corrected the same day**, both forms: a new constraints question, *which claims here
+  predict what a vendor's product will do, and what is each based on — its documentation, or a test you ran? A
+  prediction is not an observation.* Left out of the first 1.8 for a reason that turned out wrong. Plus eight
+  wording corrections from an outside reader: a client library's README is not the service's terms; the neighbours
+  question asks how they start, what reaches them, which inventory lists them and what monitors them; a listing
+  does not show what an account can actually do (parent folders, ACLs, share or privacy controls); the short form's
+  durability questions get blank lines between them; walk the design through every way it can be started;
+  scheduled jobs on that machine, *or reaching into it*; *a service running as root or SYSTEM*; answer the
+  privilege question even if nothing else applies. The version stays 1.8.
+  **Re-check your own templates** if you copied 1.8 earlier today.
+
 ## 2026-12-14 — an off-site backup to cold storage, and the test rounds before it went live
 
 Text only (guide pages); no tool changed.

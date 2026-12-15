@@ -40,6 +40,9 @@ likely to be worked around.
 **If the work is planned around data that already exists, have you read the actual records it will handle,
 not just a count or a summary?** What is really there is a constraint too.
 
+**Which claims here predict what a vendor's product will do, and what is each based on** — its documentation, or a
+test you ran? A prediction is not an observation.
+
 **If it calls an outside service, what do that service's terms say about this use, and when did they last
 change?**
 
@@ -50,25 +53,30 @@ revisited, say so once with the cost quantified, then design within it.
 
 What else was weighed, why not, and what was chosen. *(Becomes postmortem §2 and §3.)*
 
-**How do the existing things of this kind run, get reached, get listed and get watched?** Where this one
-differs, say why.
+**How do the existing things of this kind start, what reaches them, which inventory lists them, and what
+monitors them?** Where this one differs, say why.
 
 ## 4. Durability — what can silently undo this?
 
 ⭐ OS or vendor updates · another tool overwriting it · reboot · rebuild · restore · machine
 replacement.
+
 **Is the file you are changing generated?** Then change what generates it. **Does a vendor ship it?** Then
 record what the vendor's copy sets, and how an upgrade's new copy reaches you.
+
 **Where else is this setting written** — a runbook, a generator, a second config — that could put the old
 value back?
+
 **A choice written down is not yet a mechanism.** If this work rests on a decision — a setting, an order, a
 default, a rule in a document — what, in normal use, would fail or complain if that decision were quietly
 reversed? If nothing would, add something that does, or make §5 watch it.
-**Walk every way it can be started** — by hand, at login, at boot, on a schedule, by another program —
-through the design. **When it first runs, what must already be true** (the network is up, someone is logged in
-to the screen, the keychain is unlocked), **and what else starts at that moment and could take the same thing
-first** — a folder, a port, a lock, a device? **Before a long operation,** list every scheduled job on the
-machine that runs during it.
+
+**Walk the design through every way it can be started** — by hand, at login, at boot, on a schedule, by another
+program. **When it first runs, what must already be true** (the network is up, someone is logged in to the
+screen, the keychain is unlocked), **and what else starts at that moment and could take the same thing first** —
+a folder, a port, a lock, a device?
+
+**Before a long operation,** list every scheduled job on that machine, or reaching into it, that runs during it.
 
 **If anything here would silently undo it, either prevent that or make §5 detect it.**
 
@@ -88,7 +96,8 @@ say what failed, and show the value it saw?**
 
 How the work is verified **by function**, and how the §5 signal is proven to fire — by
 **inducing the failure**. A check that has never gone red is not a check. **Prove a permission by using it,**
-as the account that needs it — a listing shows an owner, not who can read.
+as the account that needs it — a listing does not show what the account can actually do (parent folders, ACLs,
+share or privacy controls).
 
 **And prove each test can fail:** for each rule the work enforces, name the planted defect that
 makes its test fail. A test nobody has seen fail is as unproven as an untested alarm. **And show it passes on a
@@ -124,8 +133,9 @@ redo it, or trip over it?
 Blast radius, dependencies, ownership, documentation — whichever apply. If two or more need
 real answers, **this is long-form work.**
 
-**If anything runs with more rights than the user** — an admin task, `sudo`, a root service — does it run,
-write to or load anything an ordinary user can change? Answer this here even in the short form.
+**If anything runs with more rights than the user** — an admin task, `sudo`, a service running as root or
+SYSTEM — does it run, write to or load anything an ordinary user can change? Answer this even if nothing else
+here applies.
 
 ---
 

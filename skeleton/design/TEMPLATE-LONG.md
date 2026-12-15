@@ -53,8 +53,11 @@ protects:** a constraint whose purpose nobody can name is the one most likely to
 **If the work is planned around data that already exists, have you read the actual records it will handle,
 not just a count or a summary?** What is really there is a constraint too.
 
+**Which claims here predict what a vendor's product will do, and what is each based on** — its documentation, or a
+test you ran? A prediction is not an observation.
+
 **If it calls an outside service, what do that service's terms say about this use, and when did they last
-change?** Terms change; a project's README is not the service's rules.
+change?** Terms change; a client library's README is not the service's terms.
 
 Then, for the requirement **as constrained**, give one of three verdicts and defend it:
 
@@ -89,8 +92,8 @@ were considered at all.
 
 What will be built, and why this over the alternatives.
 
-**How do the existing things of this kind run, get reached, get listed and get watched?** Where this one
-differs from its neighbours, say why.
+**How do the existing things of this kind start, what reaches them, which inventory lists them, and what
+monitors them?** Where this one differs from its neighbours, say why.
 
 Where the choice is a **trade rather than a right answer**, say so and name both sides. A
 future reader finding this decision surprising deserves to know it was surprising at the time
@@ -117,11 +120,11 @@ Ask specifically:
 - **A choice written down is not yet a mechanism.** If this work rests on a decision — a setting, an order,
   a default, a rule in a document — what, in normal use, would fail or complain if that decision were quietly
   reversed? If nothing would, add something that does, or make §6 watch it.
-- **Walk every way it can be started** — by hand, at login, at boot, on a schedule, by another program —
-  through the design. **When it first runs, what must already be true** (the network is up, someone is logged
+- **Walk the design through every way it can be started** — by hand, at login, at boot, on a schedule, by
+  another program. **When it first runs, what must already be true** (the network is up, someone is logged
   in to the screen, the keychain is unlocked), **and what else starts at that moment and could take the same
   thing first** — a folder, a port, a lock, a device?
-- **Before a long operation,** list every scheduled job on the machine that runs during it.
+- **Before a long operation,** list every scheduled job on that machine, or reaching into it, that runs during it.
 
 **If the answer to any of these is "it would be silently undone", the design is incomplete
 until either that is prevented or §6 detects it.**
@@ -157,7 +160,8 @@ Two distinct questions, both required, and a third before any one-way step:
 
 **(a) How is the work verified?** What proves it does what §1 says — by function, not by
 readback. A setting accepted is not a setting working. **Prove a permission by using it,** as the account
-that needs it — a listing shows an owner, not who can read. **And prove each test can fail:** for each
+that needs it — a listing does not show what the account can actually do (parent folders, ACLs, share or
+privacy controls). **And prove each test can fail:** for each
 rule the work enforces, name the planted defect that makes its test fail. A test nobody has seen
 fail is as unproven as an untested alarm. **And show it passes on a correct input** — a check that rejects
 good input is as broken as one that misses bad.
@@ -230,8 +234,8 @@ a bug could damage · which other systems are touched.
 
 **Anything that widens reach deserves a sentence on why the widening is necessary.**
 
-**If anything runs with more rights than the user** — an admin task, `sudo`, a root service — does it run,
-write to or load anything an ordinary user can change?
+**If anything runs with more rights than the user** — an admin task, `sudo`, a service running as root or
+SYSTEM — does it run, write to or load anything an ordinary user can change?
 
 ## 12. Dependencies, both directions
 
