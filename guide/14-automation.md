@@ -181,6 +181,30 @@ stops all deletes. The source fleet runs one, a script on a schedule; these held
   the target added to it. So a kind only ever created is not proven. Include test data with the
   optional fields left empty, not only filled in: what the target fills in by itself shows only
   there.
+- **Check for undocumented fields again after the first write of each kind.** If you list the fields
+  the target holds that its documentation does not mention, that list covers only items the target
+  already holds: run before the first write of a new kind, it finds nothing of that kind. Run it again
+  on a fresh read of the target after the first write. In the source fleet, the end time the guard
+  above later caught, which the target adds by itself, had been on those items since their first
+  write; the second run would have found it hours earlier, at no cost.
+- **Read the actual data a step is planned around when it is first counted.** A count says how many,
+  not what they are. In the source fleet a later build phase was planned as copying attached files.
+  The only document in scope (the source's word for an attached file or a saved web link), read only
+  when that phase began, was a link on a whole record, which the target cannot hold as a file, and the
+  phase changed shape. The listing that first counted it had said so in the same reply. The design
+  templates ask the same before any design, in their
+  [constraints](../skeleton/design/TEMPLATE-SHORT.md#2-constraints-and-the-feasibility-verdict) section.
+- **A file's temporary download address is a credential; a saved link is content.** If the source
+  serves its files from temporary addresses, never copy one into the target: it would give the file to
+  anyone who can read the target. A file goes across only as a file, through the target's own
+  attachment feature, or not at all. A web link the owner saved in the source is different: copy it as
+  text, as saved (if it carries its own access token, that is shared with it, as the owner chose). In
+  the source fleet, a link goes into the matching item's notes, or into the whole record's description
+  when it belongs to the record or to an undated item, and only an `http(s)` address is copied. Files
+  are listed, never copied, and their temporary addresses never read: copying them waits for the first
+  real file, which sends the owner one mail (later files are only listed). If the source cannot list
+  its documents (a lapsed subscription, a withdrawn permission), that is unknown, not empty: the target
+  keeps the links it already holds, and one mail goes out.
 - **A lock guards the resource, not the command.** If renewing an access token also replaces the
   refresh token, two renewals at once can break the chain, and a plain check that only reads may
   still renew. Put every command that may renew under the lock, not just the run that writes. Use a
@@ -192,12 +216,18 @@ stops all deletes. The source fleet runs one, a script on a schedule; these held
   without a success, and raise it from a different program than the mirror ([17 ·
   Monitoring](17-monitoring.md)).
 
-*Running in the source fleet; a three-day pilot ran clean. Proven against the real target: a create,
-a replace and a delete of every kind of item, on a made-up test record; the delete hold, on that test
-record; and the "did not stick" alert, which fired for real. The failure, recovery and stale-run
-alerts were each proven by an induced failure (the stale-run one under an hours threshold, before it
-moved to counting scheduled runs; the pilot then showed the count raises no false alarm across the
-nightly gaps). Proven by tests only: the delete hold's mail, and the scheduled-run alarm firing.*
+*Running in the source fleet; a three-day pilot ran clean. Proven against the real target: a create, a
+replace and a delete of every kind of item, on a made-up test record; the delete hold itself, on that
+test record; the "did not stick" alert, which fired for real; and the copying of saved web links, first
+on that test record (added, changed, moved, removed and re-added, each step re-read with nothing left),
+then in their first real run, whose one write its own re-read and a separate check-only run both found
+complete. The failure, recovery and stale-run alerts were each proven by an induced failure (the
+stale-run one under an hours threshold, before it moved to counting scheduled runs; the pilot then
+showed the count raises no false alarm across the nightly gaps). The delete hold's mail, and the mails
+for the first file, for unreadable documents and for a run that needs its owner, have each been
+delivered once through the real mail path as a marked test copy; what sends them on a real event, and
+the scheduled-run alarm firing, are proven by tests only. File copying is not built: the mirrored
+records hold no file yet.*
 
 ## Long-running agent services
 

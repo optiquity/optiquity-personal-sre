@@ -3,6 +3,24 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-16 — a one-way mirror: three more lessons, and its status corrected
+
+Text only (`guide/14-automation.md`, *A one-way mirror into another service*); no tool changed.
+- **Check for undocumented fields again after the first write of each kind**: run before it, the check
+  sees nothing of that kind.
+- **Read the actual data a step is planned around when it is first counted**: a count says how many, not
+  what they are.
+- **A file's temporary download address is a credential; a saved link is content**: never copy the
+  address; copy a file only as a file, or not at all, and a saved web link as text. A source that cannot
+  list its documents is unknown, not empty.
+- **The closing status note**: the mirror now also copies the source's saved web links, proven on a test
+  record and in a first real run. The delete hold's mail, said to be proven by tests only, has since been
+  delivered once through the real mail path as a marked test copy, as have three newer alert mails (the
+  first file, unreadable documents, a run that needs its owner); what sends each on a real event is still
+  proven by tests only.
+
+**Re-check your own mirrors** if one copies anything the source serves from a temporary address.
+
 ## 2026-12-16 — one pin per image (container check)
 
 - **`skeleton/monitoring/README.md`, *Intentional pins*:** the container check reads each image once, from the
