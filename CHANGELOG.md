@@ -3,6 +3,17 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-16 — design templates 1.10: its two additions worded more plainly
+
+`skeleton/design/TEMPLATE-SHORT.md`, `TEMPLATE-LONG.md` and `RULES.md`; text only, no version change.
+- **Testing:** *"And if a defect is planted by editing the code's text, show once that when that text is gone,
+  the run says so instead of counting it as caught"* — it now says how the defect is planted, and is bold like
+  the sentences around it.
+- **Privilege:** *"who or what else"* (a program or an account can change what a check relies on, not only a
+  person) and *"in the time between the check and the use"*.
+
+**If you copied 1.10 already,** take these two sentences again.
+
 ## 2026-12-16 — who else can change what a security check relies on (design templates 1.10)
 
 `skeleton/design/TEMPLATE-SHORT.md`, `TEMPLATE-LONG.md` and `RULES.md`; text only. A question and a sentence,

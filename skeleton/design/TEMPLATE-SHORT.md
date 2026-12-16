@@ -102,9 +102,9 @@ as the account that needs it — a listing does not show what the account can ac
 share or privacy controls).
 
 **And prove each test can fail:** for each rule the work enforces, name the planted defect that makes its test
-fail. A test nobody has seen fail is as unproven as an untested alarm. And show once that a planted defect
-which no longer matches the code is reported, not counted as caught. **And show it passes on a correct input**
-— a check that rejects good input is as broken as one that misses bad.
+fail. A test nobody has seen fail is as unproven as an untested alarm. **And if a defect is planted by editing
+the code's text, show once that when that text is gone, the run says so** instead of counting it as caught.
+**And show it passes on a correct input** — a check that rejects good input is as broken as one that misses bad.
 
 **If a test reads something the real job also writes** — a log, a state file — how does it tell its own
 entries apart?
@@ -140,9 +140,9 @@ real answers, **this is long-form work.**
 SYSTEM — does it run, write to or load anything an ordinary user can change? Answer this even if nothing else
 here applies.
 
-**When a security switch, allow list, credential or path check is added or moved,** who else can write or
-change what it relies on — including between the check and the use — and what stops them? Answer this too
-even if nothing else here applies.
+**When a security switch, allow list, credential or path check is added or moved,** who or what else can write
+or change what it relies on — including in the time between the check and the use — and what stops them? Answer
+this too even if nothing else here applies.
 
 ---
 
