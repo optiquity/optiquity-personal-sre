@@ -3,7 +3,7 @@
 ```
 status:           draft | agreed | superseded
 design-version:   1          # THIS document's version — bump on a MAJOR change only (D9)
-template-version: 1.9        # which template version it was written against
+template-version: 1.10       # which template version it was written against
 form:             long
 opened:           <YYYY-MM-DD>
 agreed:           <YYYY-MM-DD or em-dash>
@@ -160,13 +160,13 @@ should come back here as a standing prompt.)*
 
 Two distinct questions, both required, and a third before any one-way step:
 
-**(a) How is the work verified?** What proves it does what §1 says — by function, not by
-readback. A setting accepted is not a setting working. **Prove a permission by using it,** as the account
-that needs it — a listing does not show what the account can actually do (parent folders, ACLs, share or
-privacy controls). **And prove each test can fail:** for each
-rule the work enforces, name the planted defect that makes its test fail. A test nobody has seen
-fail is as unproven as an untested alarm. **And show it passes on a correct input** — a check that rejects
-good input is as broken as one that misses bad.
+**(a) How is the work verified?** What proves it does what §1 says — by function, not by readback. A setting
+accepted is not a setting working. **Prove a permission by using it,** as the account that needs it — a
+listing does not show what the account can actually do (parent folders, ACLs, share or privacy controls).
+**And prove each test can fail:** for each rule the work enforces, name the planted defect that makes its test
+fail. A test nobody has seen fail is as unproven as an untested alarm. And show once that a planted defect
+which no longer matches the code is reported, not counted as caught. **And show it passes on a correct input**
+— a check that rejects good input is as broken as one that misses bad.
 
 **If a test reads something the real job also writes** — a log, a state file — how does it tell its own
 entries apart?
@@ -238,6 +238,9 @@ a bug could damage · which other systems are touched.
 
 **If anything runs with more rights than the user** — an admin task, `sudo`, a service running as root or
 SYSTEM — does it run, write to or load anything an ordinary user can change?
+
+**When a security switch, allow list, credential or path check is added or moved,** who else can write or
+change what it relies on — including between the check and the use — and what stops them?
 
 ## 12. Dependencies, both directions
 

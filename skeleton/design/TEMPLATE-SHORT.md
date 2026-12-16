@@ -3,7 +3,7 @@
 ```
 status:           draft | agreed | superseded
 design-version:   1          # THIS document's version — bump on a MAJOR change only (D9)
-template-version: 1.9        # which template version it was written against
+template-version: 1.10       # which template version it was written against
 form:             short
 opened:           <YYYY-MM-DD>
 agreed:           <YYYY-MM-DD or em-dash>
@@ -101,9 +101,10 @@ How the work is verified **by function**, and how the §5 signal is proven to fi
 as the account that needs it — a listing does not show what the account can actually do (parent folders, ACLs,
 share or privacy controls).
 
-**And prove each test can fail:** for each rule the work enforces, name the planted defect that
-makes its test fail. A test nobody has seen fail is as unproven as an untested alarm. **And show it passes on a
-correct input** — a check that rejects good input is as broken as one that misses bad.
+**And prove each test can fail:** for each rule the work enforces, name the planted defect that makes its test
+fail. A test nobody has seen fail is as unproven as an untested alarm. And show once that a planted defect
+which no longer matches the code is reported, not counted as caught. **And show it passes on a correct input**
+— a check that rejects good input is as broken as one that misses bad.
 
 **If a test reads something the real job also writes** — a log, a state file — how does it tell its own
 entries apart?
@@ -138,6 +139,10 @@ real answers, **this is long-form work.**
 **If anything runs with more rights than the user** — an admin task, `sudo`, a service running as root or
 SYSTEM — does it run, write to or load anything an ordinary user can change? Answer this even if nothing else
 here applies.
+
+**When a security switch, allow list, credential or path check is added or moved,** who else can write or
+change what it relies on — including between the check and the use — and what stops them? Answer this too
+even if nothing else here applies.
 
 ---
 

@@ -3,7 +3,24 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
-## 2026-12-16 — a publish stopped midway leaves the old site live (websites starter)
+## 2026-12-16 — who else can change what a security check relies on (design templates 1.10)
+
+`skeleton/design/TEMPLATE-SHORT.md`, `TEMPLATE-LONG.md` and `RULES.md`; text only. A question and a sentence,
+from a postmortem's §6, the same words in both forms except where noted:
+- **Privilege**, after the more-rights question: when a security switch, allow list, credential or path check
+  is added or moved, who else can write or change what it relies on — including between the check and the use
+  — and what stops them? The short form asks it even if nothing else in that section applies. (A trust
+  setting first moved into a folder an AI session could write without asking; a check approved a file path
+  that another user could change before the tool wrote to it. Security reviews found both; the design asked
+  neither.)
+- **Testing**, inside *prove each test can fail*: show once that a planted defect which no longer matches the
+  code is reported, not counted as caught. (The helper that plants a defect by editing the code reported "this
+  text is no longer in the code" with the same error a caught defect raises, so a stale defect counted as caught.)
+
+**Re-check your open designs** that add or move a security check, and any test that plants defects by
+editing the code it tests.
+
+## 2026-12-16 — a publish stopped midway leaves the old pages live (websites starter)
 
 `skeleton/websites/deploy-site.sh`, its tests and README.
 - **Changed regular files are held back and switched over together**: each waits in a hidden `.~tmp~`
