@@ -438,6 +438,10 @@ pulls and never recreates.** It's folded into the weekly digest.
   to trash. A hold carries a revisit date: a pin whose date has passed is listed *revisit due*, and a pin
   with no `revisit YYYY-MM-DD` in it is still accepted but listed as having no revisit date. Either is a
   finding (exit 1), not an error.
+  **One pin per image.** The check reads each image once, from the first service that uses it, so a pin
+  copied above a second service with the same image is ignored while the two match. Once they diverge, the
+  copy silently holds the service left behind, and its update is never counted. Keep the pin on one service,
+  and give the others a plain comment pointing at it (only a comment that starts `# pin:` is a pin).
 - **Any registry.** Docker Hub, plus any OCI registry through the standard anonymous-token flow:
   ghcr.io, quay.io, lscr.io, or your own.
 - **A failed check is an error, not "current".** It exits 2, and the digest reports it. That includes a

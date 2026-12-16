@@ -1773,6 +1773,22 @@ class ContainerCheck(unittest.TestCase):
         self.assertEqual(rows["docker.io/library/mysql"]["pinned"], "LTS track, revisit 2999-01-01",
                          "a comment between the pin and its image is fine")
 
+    def test_one_pin_per_image_a_copy_holds_the_service_left_behind(self):
+        """The check reads each image once, so a pin copied onto a second service is ignored while the two
+        match; once they diverge, the copy holds the one left behind. A plain comment there leaves it counted."""
+        pin = "    # pin: held for a plugin, revisit 2999-01-01\n"
+        def scan(b_comment, a_tag, b_tag="6.78.0"):
+            compose = os.path.join(self.tmp, "compose.yaml")
+            write(compose, "services:\n  a:\n" + pin + f"    image: ghost:{a_tag}\n"
+                           "  b:\n" + b_comment + f"    image: ghost:{b_tag}\n")
+            return self.cc.scan(compose, set(), [], lookup=lambda *a: "6.90.0")
+        self.assertEqual(len(scan(pin, "6.78.0")), 1, "the same image twice is read once: the copied pin is never read")
+        held = {r["current"]: r for r in scan(pin, "6.80.0")}
+        self.assertTrue(held["6.78.0"]["pinned"], "diverged, the copied pin holds the service left behind")
+        plain = {r["current"]: r for r in scan("    # same version as service a's pin\n", "6.80.0")}
+        self.assertIsNone(plain["6.78.0"]["pinned"], "a plain comment is not a pin")
+        self.assertTrue(plain["6.78.0"]["outdated"], "so the service left behind is counted as an update")
+
     def test_floating_untagged_and_digest_images_are_listed_not_dropped(self):
         cc = self.cc
         self.assertEqual(cc.split_ref("postgres:16.4@sha256:" + "a" * 64), ("docker.io", "library/postgres", "16.4"))

@@ -3,6 +3,15 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-16 — one pin per image (container check)
+
+- **`skeleton/monitoring/README.md`, *Intentional pins*:** the container check reads each image once, from the
+  first service that uses it. A `# pin:` copied onto a second service with the same image is ignored while the
+  two match, and once they diverge it silently holds the service left behind. Keep one pin and point the other
+  copies at it with a plain comment. No code changed; a new test pins the behaviour down.
+
+**Re-check your own compose files** for a `# pin:` repeated on services that share an image.
+
 ## 2026-12-16 — was each fact observed where the work will run? (design templates 1.9)
 
 - **Design templates 1.9**, both forms: one sentence after the vendor-predictions question in the constraints
