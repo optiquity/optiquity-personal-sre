@@ -37,6 +37,15 @@ Then, from inside a site's repo (the root or any subdirectory):
 - **It fails closed:** an unregistered repo, a repo listed twice, a name or output folder that could
   escape its directory, a failed build, and an **empty** build output all refuse. The last matters
   most: publishing mirrors with `--delete`, so an empty build would otherwise delete the live site.
+- **A publish stopped midway leaves the old pages live**, not old pages beside new ones. Changed
+  regular files wait in a hidden `.~tmp~` folder (one in each folder with changes) until the copy ends
+  and are then renamed into place, and files the build dropped go only after that. Closer to atomic,
+  not atomic: symlinks and new folders change at once; a stop during the final renames leaves a mix; a
+  copy that fails on some files still switches the others over (and then rsync 3 deletes nothing,
+  while openrsync deletes as usual); and the copy needs room for a second copy of the changed files.
+  The `.~tmp~` folders sit inside the served folder while a copy runs, and after a stopped one until
+  the next publish removes them; rsync 3 would otherwise keep one whose files are no longer in the
+  build. ⚠ Unless your web server hides dot-folders, their files can be fetched meanwhile.
 - **A production publish passes the site's own check first.** A registry row's optional 5th field is a
   production check, run from the repo against the exact output about to be published, before anything
   is copied — on every production publish, `--dry-run` and `--no-build` included; staging is not gated.
@@ -59,4 +68,4 @@ python3 skeleton/websites/tests/test_deploy_site.py
 ```
 
 It needs `git` and `rsync`. On macOS it runs each publishing test against every rsync it finds
-(Homebrew's GNU rsync and the system's openrsync are separate implementations).
+(Homebrew's rsync 3 and the system's openrsync are separate implementations).

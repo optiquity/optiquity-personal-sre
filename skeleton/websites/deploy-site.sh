@@ -13,8 +13,21 @@
 #   <websites-root>/bin/deploy-site.sh --dry-run    build, then show what would change
 #   <websites-root>/bin/deploy-site.sh --no-build   publish the existing output as it is
 #
-# Publishing mirrors the output dir into <websites-root>/srv/<name>/ (or <name>-stg/) with
-# `rsync -a --delete`; your web server serves that folder. Nothing restarts.
+# Publishing mirrors the output dir into <websites-root>/srv/<name>/ (or <name>-stg/) with rsync;
+# your web server serves that folder. Nothing restarts. Changed regular files switch over together,
+# as far as rsync allows: each waits in a hidden .~tmp~ folder (one in each folder with changes)
+# until the copy ends, then all are renamed into place (--delay-updates), and files the build dropped
+# go only after that (--delete-after). So a copy STOPPED midway leaves the old pages live, not old
+# pages beside new ones. Closer to atomic, not atomic:
+#   · symlinks and new folders change at once, not at the end;
+#   · the final renames happen one after another, so a stop during them leaves a mix;
+#   · a copy that fails on some files still switches the others over, and then rsync 3 deletes
+#     nothing (dropped files stay live) while macOS's openrsync deletes as usual.
+# It needs room for a second copy of the changed files. The .~tmp~ folders sit inside the served
+# folder while a copy runs, and after a stopped one until the next publish removes them: the copy
+# marks them deletable (--filter 'R .~tmp~/'), without which rsync 3 keeps one whose files are no
+# longer in the build through every later publish. ⚠ Unless your web server hides dot-folders,
+# their files can be fetched at /.~tmp~/… meanwhile.
 #
 # Fails closed. It refuses to publish when: not in a git repo · the repo is not registered, or is
 # registered twice · the name could escape its folder · the output dir resolves outside the repo ·
@@ -143,10 +156,13 @@ if [ "$STAGING" -eq 0 ]; then
 fi
 
 # ── publish ─────────────────────────────────────────────────────────────────────────────────────
+# One flag set for the dry run and the copy, so the preview shows what the copy will do — a stopped
+# copy's leftover .~tmp~ folder included. What each flag buys, and what it does not: the header.
+RSYNC=(rsync -a --delete --delay-updates --delete-after --filter='R .~tmp~/')
 echo "  publishing $(find "$SRC_REAL" -type f | wc -l | tr -d ' ') file(s)…"
 if [ "$DRYRUN" -eq 1 ]; then
   if [ -d "$TARGET" ]; then
-    rsync -a --delete --dry-run --itemize-changes "$SRC_REAL"/ "$TARGET"/ | sed 's/^/    /' \
+    "${RSYNC[@]}" --dry-run --itemize-changes "$SRC_REAL"/ "$TARGET"/ | sed 's/^/    /' \
       || die "rsync --dry-run failed"
   else
     echo "    (no $TARGET yet: every file would be new)"
@@ -156,5 +172,7 @@ if [ "$DRYRUN" -eq 1 ]; then
 fi
 
 mkdir -p "$TARGET"
-rsync -a --delete "$SRC_REAL"/ "$TARGET"/ || die "rsync failed — the target may be partly updated"
+"${RSYNC[@]}" "$SRC_REAL"/ "$TARGET"/ \
+  || die "rsync failed (exit $?) — what a stopped or failed copy leaves live is in this script's" \
+         "header. Fix the cause and publish again."
 echo "  published: $NAME ($ENVNAME)"

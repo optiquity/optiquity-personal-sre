@@ -6,7 +6,7 @@
 The script's job is a guardrail, so every test is about what it REFUSES as much as what it does.
 Each one runs the real script as a subprocess, from inside a real throwaway git repo, against a
 throwaway platform root (WEBSITES_ROOT) and a throwaway $HOME. Where more than one rsync is on
-this machine (GNU rsync and macOS's openrsync), the publishing tests run against each.
+this machine (rsync 3 and macOS's openrsync), the publishing tests run against each.
 """
 import os, shutil, subprocess, sys, tempfile, unittest
 
@@ -14,6 +14,35 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.environ.get("DEPLOY_SITE_UNDER_TEST", os.path.join(os.path.dirname(HERE), "deploy-site.sh"))
 BUILD_OK = "mkdir -p dist && echo hello > dist/index.html"
+# a.html is copied first and quickly; big.bin, next in rsync's order, keeps the copy busy long enough
+# to stop it before index.html. "new version" differs in size from "old", so rsync never skips it.
+STOP_BUILD = ("mkdir -p dist && echo 'new version' > dist/a.html && echo 'new version' > dist/index.html"
+              " && head -c 3000000 /dev/zero > dist/big.bin")
+STOPPER = '''#!{python} -I
+import os, subprocess, sys, time
+real = {real!r}
+if "--server" in sys.argv[1:]:
+    os.execv(real, [real] + sys.argv[1:])   # the receiving side: hand it straight to the real rsync
+target = sys.argv[-1].rstrip("/")
+proc = subprocess.Popen([real, "--bwlimit=500"] + sys.argv[1:])
+
+def first_file_copied():
+    if os.path.exists(os.path.join(target, ".~tmp~", "a.html")):
+        return True
+    try:
+        with open(os.path.join(target, "a.html")) as f:
+            return f.read() != "old\\n"
+    except OSError:
+        return False
+
+deadline = time.time() + 30
+while proc.poll() is None and time.time() < deadline:
+    if first_file_copied():
+        proc.terminate()
+        break
+    time.sleep(0.002)
+sys.exit(proc.wait())
+'''
 
 
 def rsync_dirs():
@@ -103,6 +132,71 @@ class DeploySite(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertFalse(os.path.exists(os.path.join(self.live(), "stale.html")),
                                  "a file no longer in the build must leave the live site")
+
+    # ── a copy stopped midway, and what it leaves ───────────────────────────────────────────────
+    def stopping_rsync(self, real, where):
+        """A stand-in rsync, first on PATH: it runs the real one slowly and stops it the moment the
+        first changed file (a.html) has been copied, whether into rsync's holding folder or straight
+        into place. Real copying, a real stop; only the moment is chosen. macOS's openrsync starts
+        its receiving side as `rsync --server` found on PATH, so the stand-in passes that call on
+        to the real rsync untouched."""
+        os.makedirs(where)
+        path = os.path.join(where, "rsync")
+        with open(path, "w") as f:
+            f.write(STOPPER.format(python=sys.executable, real=real))
+        os.chmod(path, 0o755)
+        return where
+
+    def read_live(self, name):
+        with open(os.path.join(self.live(), name)) as f:
+            return f.read()
+
+    def test_a_copy_stopped_midway_leaves_the_old_pages_live(self):
+        self.register([("site-a", self.repo, STOP_BUILD, "dist")])
+        for i, d in enumerate(rsync_dirs()):
+            with self.subTest(rsync=d):
+                shutil.rmtree(self.live(), ignore_errors=True)
+                os.makedirs(self.live())
+                for f in ("a.html", "index.html", "stale.html"):
+                    with open(os.path.join(self.live(), f), "w") as fh:
+                        fh.write("old\n")
+                self.path_dir = self.stopping_rsync(os.path.join(d, "rsync"), os.path.join(self.tmp, f"stop{i}"))
+                r = self.run_deploy()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("rsync failed", r.stderr)
+                self.assertTrue(os.path.exists(os.path.join(self.live(), ".~tmp~", "a.html")),
+                                "the copy must have been stopped after a.html was copied, held back")
+                self.assertEqual(self.read_live("a.html"), "old\n",
+                                 "a file copied before the stop must not be live yet")
+                self.assertEqual(self.read_live("index.html"), "old\n")
+                self.assertTrue(os.path.exists(os.path.join(self.live(), "stale.html")),
+                                "files the build dropped must go only after the copy ends")
+                # the next publish completes it, and takes the holding folder with it
+                self.path_dir = d
+                r = self.run_deploy("--no-build")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(self.read_live("a.html"), "new version\n")
+                self.assertFalse(os.path.exists(os.path.join(self.live(), "stale.html")))
+                self.assertFalse(os.path.exists(os.path.join(self.live(), ".~tmp~")))
+
+    def test_a_holding_folder_left_by_an_older_build_goes_with_the_next_publish(self):
+        # A stopped copy's holding folder, holding a page the next build no longer has. rsync 3
+        # protects that folder from --delete unless the copy marks it deletable.
+        for d in rsync_dirs():
+            with self.subTest(rsync=d):
+                self.path_dir = d
+                self.seed_live()
+                os.makedirs(os.path.join(self.live(), ".~tmp~"), exist_ok=True)
+                with open(os.path.join(self.live(), ".~tmp~", "dropped.html"), "w") as f:
+                    f.write("from a build that never went live\n")
+                r = self.run_deploy("--dry-run")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertTrue(any("deleting" in l and ".~tmp~/" in l for l in r.stdout.splitlines()),
+                                "the dry run must show the leftover going: " + r.stdout)
+                r = self.run_deploy()
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertFalse(os.path.exists(os.path.join(self.live(), ".~tmp~")),
+                                 "a leftover holding folder must not stay in the served folder")
 
     # ── what it refuses ─────────────────────────────────────────────────────────────────────────
     def test_site_argument_refused(self):

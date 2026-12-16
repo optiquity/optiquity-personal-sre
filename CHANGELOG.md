@@ -3,6 +3,27 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-16 — a publish stopped midway leaves the old site live (websites starter)
+
+`skeleton/websites/deploy-site.sh`, its tests and README.
+- **Changed regular files are held back and switched over together**: each waits in a hidden `.~tmp~`
+  folder (one per folder with changes) until the copy ends, then all are renamed into place, and files the
+  build dropped go only after that. A publish stopped midway used to leave old pages beside new ones; now
+  the old pages stay live. Closer to atomic, not atomic: symlinks and new folders still change at once, a
+  stop during the final renames leaves a mix, and a copy that fails on some files still switches the
+  others over.
+- **A stopped copy's holding folders go with the next publish.** rsync 3 protects them from deletion, and
+  keeps one inside the served folder once its files are no longer in the build; the copy now marks them
+  deletable, and a dry run shows them going. ⚠ Until then their files can be fetched, unless your web
+  server hides dot-folders.
+- **Two new tests**, run against each rsync found: a real copy stopped after its first file, and a
+  leftover holding folder. Removing any one of the three flags fails one of them (the holding-folder test
+  under rsync 3; macOS's openrsync removes the folder regardless).
+
+**Re-check your own publish step** if it mirrors with `rsync --delete` straight into the folder your web
+server serves: add `--delay-updates --delete-after --filter='R .~tmp~/'` (rsync's manual pairs that filter
+with `--delete-after`).
+
 ## 2026-12-16 — the lock check before landing is its own step
 
 `skeleton/sessions/README.md` (§2, §4, §5) and `guide/16-multinode.md`; text only.
