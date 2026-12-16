@@ -185,7 +185,8 @@ line:
   session had taken the lock. Give the operator a command to run by hand only once its lock is held.
 - **A landing while another session held a lock on the machines it reaches.** A change that reaches every
   machine through the config manager was pushed anyway: the landing printed the locks, but nothing made it
-  stop on one. Make the landing step stop when another session holds a lock on a machine the change reaches.
+  stop on one. Make the landing step stop when another session holds a lock on a machine the change reaches,
+  unless its holder agrees ([sessions guide, §4](../skeleton/sessions/README.md#4-locks--for-changing-a-machine-or-an-outside-service)).
 
 ### What use has shown
 

@@ -3,6 +3,20 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-16 — the lock check before landing is its own step
+
+`skeleton/sessions/README.md` (§2, §4, §5) and `guide/16-multinode.md`; text only.
+- **A commit your config manager will apply to machines** still waits while another session holds a
+  lock on them, but the commit's lock check is now **a step of its own, read before anything is staged**,
+  and read again after a refused push — never chained into the command that commits and pushes, where a
+  held lock is printed and the push goes ahead anyway. The source fleet's records show one commit landed
+  that way.
+- **New: landing under a held lock** when each holder, or the operator, confirms that nothing the apply
+  will write, restart or run touches the held change — like the permission a second lock needs, but
+  recorded in the commit message (the lock, who agreed, when), and the holder told when it lands.
+
+**Re-check your own landing steps** if a lock check and a push share one command line.
+
 ## 2026-12-16 — a one-way mirror: three more lessons, and its status corrected
 
 Text only (`guide/14-automation.md`, *A one-way mirror into another service*); no tool changed.

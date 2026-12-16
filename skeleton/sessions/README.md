@@ -141,15 +141,16 @@ session reads its project's `STATUS.md` and lists the locks held in its own name
 
 ### §2 Landing a commit
 
-One approval covers all of it: commit in its own working copy (exact paths, never "everything") → fetch
-→ rebase onto the remote's main → run the repo's checks → push **without force**; if the remote refuses
-because main moved, go back to the fetch. ⚠ **Name the checks.** Write down which check runs for which files,
-or give one command that runs them all. With "the repo's checks" and no list, the check people remember is
-the one that runs. In the source fleet, a change to the session server landed with its own test failing,
-and another session found it. A conflict in its own files: it resolves it. In a file another
-live session is working on: it messages that session first, and asks the operator when in doubt. Each
-request to the operator stands alone — it names the session and the project, and is never buried in a
-status report.
+One approval covers all of it: if your config manager will apply the commit to machines, the commit's lock
+check first (§4), read before anything is staged → commit in its own working copy (exact paths, never
+"everything") → fetch → rebase onto the remote's main → run the repo's checks → push **without force**; if
+the remote refuses because main moved, go back to the fetch, and for such a commit to the lock check, since
+a lock taken meanwhile is one way main moves. ⚠ **Name the checks.** Write down which check runs for which
+files, or give one command that runs them all. With "the repo's checks" and no list, the check people
+remember is the one that runs. In the source fleet, a change to the session server landed with its own test
+failing, and another session found it. A conflict in its own files: it resolves it. In a file another live
+session is working on: it messages that session first, and asks the operator when in doubt. Each request to
+the operator stands alone — it names the session and the project, and is never buried in a status report.
 
 ### §3 Who edits what
 
@@ -193,7 +194,17 @@ manager, so its changes go through git too.
 - **The operator's own hands-on step:** the session that prepared it holds the lock for them.
 - **Automation ignores locks.** A change that clashes with a scheduled job pauses that job, with approval.
   A commit that your config manager will apply to machines is itself a change to them: check their locks
-  before landing it, and do not land while another session holds one.
+  before landing it, and do not land while another session holds one — unless each holder (or the
+  operator, told which lock is held) confirms that nothing the apply will write, restart or run touches
+  what it is changing. Name the lock, who agreed and when in the commit message, and tell the holder
+  when the commit lands, since its machines apply it on their next run.
+  ⚠ **The lock check is a step of its own, and its result is read before anything is staged.** Never
+  chain it into the command that commits and pushes: a held lock is then printed, and the push goes
+  ahead anyway. In the source fleet that is recorded once (no file overlapped, and the
+  holder was told straight after); since the check became its own step, a held lock has stopped
+  a landing until its holder agreed. ⛏ Not built in the source fleet: a lock-helper check that exits
+  non-zero when another session holds a lock on a machine the commit reaches; the helper in
+  [`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md) only lists locks, and a person or session reads them.
 - **The git host unreachable:** no lock can be taken or checked, so a locked change goes ahead only with
   the operator's go, and is recorded once the host is back.
 
@@ -206,6 +217,7 @@ manager, so its changes go through git too.
 | Files every project updates | A status file per project; the registry an index; assembled dashboards |
 | Rules files and shared memory | Operator approval, then a re-read message to every live session |
 | Two sessions changing one machine or service | A lock; a second lock needs permission |
+| A commit your config manager applies to a locked machine | A lock check read before staging and again after a refused push; landing only when each holder, or the operator, confirms the apply cannot touch the held change |
 | Two sessions with one name | The agent de-duplicates names on one machine; a lock records its holder's machine as well as its name |
 | The operator's attention | Each request stands alone and names its session |
 
