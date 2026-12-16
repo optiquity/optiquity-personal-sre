@@ -3,6 +3,16 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-16 — was each fact observed where the work will run? (design templates 1.9)
+
+- **Design templates 1.9**, both forms: one sentence after the vendor-predictions question in the constraints
+  section — *was each fact observed where the work will run: on that machine, with the program, launcher and
+  settings the job really uses? Output from your own terminal is not evidence of what a scheduled job sees.* From a
+  health check whose design relied on a lookup run in a terminal; run by the scheduler, the same command answered
+  differently.
+
+**Re-check your own designs** if a fact they rest on was observed only from your own shell.
+
 ## 2026-12-14 — watching a backup: its own verdict, and a comparison from outside
 
 - **New check rows in `fleet-local-check`:** `backup` reads a backup's own status file (local or `host:path`)

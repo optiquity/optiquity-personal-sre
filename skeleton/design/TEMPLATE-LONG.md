@@ -3,7 +3,7 @@
 ```
 status:           draft | agreed | superseded
 design-version:   1          # THIS document's version — bump on a MAJOR change only (D9)
-template-version: 1.8        # which template version it was written against
+template-version: 1.9        # which template version it was written against
 form:             long
 opened:           <YYYY-MM-DD>
 agreed:           <YYYY-MM-DD or em-dash>
@@ -55,6 +55,8 @@ not just a count or a summary?** What is really there is a constraint too.
 
 **Which claims here predict what a vendor's product will do, and what is each based on** — its documentation, or a
 test you ran? A prediction is not an observation.
+**And was each fact observed where the work will run:** on that machine, with the program, launcher and settings
+the job really uses? Output from your own terminal is not evidence of what a scheduled job sees.
 
 **If it calls an outside service, what do that service's terms say about this use, and when did they last
 change?** Terms change; a client library's README is not the service's terms.
