@@ -3,6 +3,19 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-17 — alerts that say what to do
+
+- `guide/17-monitoring.md`, "Alerts a human will actually read": an alert can fire on time and still
+  leave its reader stuck. Each check gets a short description: what is down, who is affected, the likely
+  cause, a command that looks before one that acts, and whom to ask. Prove it by inducing that check's
+  own failure and reading the mail as its reader, with the commands actually run then, not a dry run;
+  only a real outage shows whether the cause named is the usual one.
+- `skeleton/monitoring/gatus-config.yaml.template`: two endpoints carry a `description:` to show the shape,
+  which the relay already mails on its own line. Gatus inserts it unescaped, so keep double quotes and
+  backslashes out of it, or the relay mails the raw payload instead. Corrected: its note that Gatus fills
+  every placeholder raw — Gatus now escapes the double quotes in `[RESULT_ERRORS]`, though not newlines.
+  Learned from an alert that fired as designed and said nothing about what to do.
+
 ## 2026-12-17 — issue tracking: its version is 0.1.0001, not v1.0
 
 Labels only: every "v1.0" in `issue-tracking/` now reads "version 0.1.0001" — the first lines of its

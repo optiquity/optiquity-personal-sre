@@ -30,8 +30,13 @@ ui:
 # (127.0.0.1 only) builds the subject with fleet-mail, so health-check mail matches the rest:
 #   [Fleet/Alert/Metrics/node_exporter] node_exporter (gateway): triggered
 # `group:` is optional: an endpoint without one is mailed as [Fleet/Alert/<name>] <name>: triggered.
-# The placeholders below are substituted as raw text — the relay copes with quotes/newlines in
-# [RESULT_ERRORS]. No credential lives here or in Gatus's environment: the relay holds it.
+# Gatus fills the placeholders below as raw text; it escapes only the double quotes in [RESULT_ERRORS]
+# (its custom.go, 2026-12), so a newline there can still break the JSON — the relay copes. No credential
+# lives here or in Gatus's environment: the relay holds it.
+# Give every endpoint's alert a `description:` that says what to do (guide § 17, "Alerts a human will
+# actually read"); the relay mails it on its own Description line. Gatus inserts it unescaped, so keep
+# double quotes and backslashes out of it: either can make the body invalid JSON, and the relay then
+# mails the raw payload instead of a Description line.
 alerting:
   custom:
     url: "http://127.0.0.1:8099/alert"
@@ -93,7 +98,9 @@ endpoints:
     url: "tcp://<server-ip>:22"
     interval: 2m
     conditions: ["[CONNECTED] == true"]
-    alerts: [{type: custom}]
+    alerts:                              # the description belongs to the alert, under its type;
+      - type: custom                     # give every endpoint one — these two show the shape
+        description: "The always-on host does not answer on SSH, so everything it runs may be down. Most likely it is asleep, off or off the network: check its power and network link first. If it is on and on the network, sign in at its keyboard and check that SSH is running and the firewall allows port 22. If not, ask <owner>."
 
   # ── Apps: functional checks (status + body + latency), not just up/down ───
   # Repeat this shape per self-hosted service. Pick a no-auth health path and a body marker.
@@ -105,7 +112,9 @@ endpoints:
       - "[STATUS] == 200"
       - "[BODY].status == ok"            # JSON field assertion
       - "[RESPONSE_TIME] < 3000"
-    alerts: [{type: custom}]
+    alerts:                              # ^…$ in the filter: a plain name also matches longer names
+      - type: custom
+        description: "The automation platform fails its health check, so scheduled workflows may not be running. Most likely its container stopped. On its host run: docker ps -a --filter 'name=^<container>$' and, if it says Exited, run: docker start <container>. If it is running, read its last lines with docker logs --tail 50 <container>, or ask <owner>."
 
   - name: Media server                   # e.g. Plex /identity (no auth, returns server id)
     group: Apps

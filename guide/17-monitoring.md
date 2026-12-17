@@ -248,6 +248,13 @@ An alert nobody reads is worse than no alert: it trains you to ignore the channe
   *transition* (ok→fail, fail→ok), never on every run. This one decision is the difference
   between a useful channel and a filtered-to-trash one.
 - **Say what broke in the subject.** `2 failing — media mount, bridge daemon` beats `alert`.
+- **Say what to do in the body.** An alert can fire on time, reach the inbox you read, and still leave
+  its reader stuck. Give each check a short description: what is down, whether anyone is affected, the
+  most likely cause, a command that looks before one that acts, and whom to ask if that is not it. Prove
+  it by inducing that check's own failure (stop the service, say) and reading the mail as the person who
+  will get it. Write in the commands you actually ran then, since a dry run can fail where the real
+  command works. That proves the command undoes the failure you caused; only a real outage shows whether
+  the cause you named is the usual one.
 - **Give every sender one subject shape** so you can filter and triage:
   `[<YourTag>/<Kind>/<Source>] text`, where **Kind** is the triage axis (`Alert` = act now,
   `Digest` = scheduled summary, `Report` = finished, FYI) and **Source** is the subsystem. Keep

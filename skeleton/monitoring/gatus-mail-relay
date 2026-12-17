@@ -58,9 +58,10 @@ def _segment(text):
 
 
 def parse(raw):
-    """Gatus substitutes placeholders into the JSON body as RAW text, so an error message containing
-    a quote or a newline can make the JSON invalid. Parse strictly first; if that fails, recover the
-    three fields that decide the subject (group, name, state) and keep the rest as raw text."""
+    """Gatus substitutes placeholders into the JSON body as RAW text (it escapes only the double quotes
+    in [RESULT_ERRORS]), so a description holding a quote or backslash, or an error holding a newline,
+    can make the JSON invalid. Parse strictly first; if that fails, recover the three fields that decide
+    the subject (group, name, state) and keep the rest as raw text."""
     try:
         d = json.loads(raw)
         if isinstance(d, dict):
