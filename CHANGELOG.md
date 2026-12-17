@@ -3,6 +3,23 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-17 — issue tracking in GitHub Issues: a setup folder (v1.0)
+
+New: `issue-tracking/`. One way to track work in GitHub Issues, the same in every repo that uses it:
+- **The rules** (`.github/ISSUES.md`): one type and one status label per issue, every open issue in a release,
+  designs kept as files in the repo and linked, a claim before anyone works on an issue, at most three
+  reviews before the owner decides, a postmortem for every regression, nothing secret or personal in an issue.
+- **Four issue forms** (task, bug, decision, manual test), the labels, a postmortem template, and a daily job
+  that opens each periodic task once per period — a monthly review of postmortems and regressions comes with
+  it.
+- **A three-step setup doc** for a repo's own AI session: copy the `.github/` files without overwriting the
+  repo's own, create the labels and milestones with `gh`, and point the repo's rules file at the standard.
+
+**Tested so far:** the forms and the job parse as YAML; run against a stand-in for `gh`, the job opens each due
+issue once, opens nothing on a second run, and fails on a malformed task line; the label commands and the copy
+step were run the same way, on repos with and without their own `.github/`. **Not yet run on a real GitHub
+repo** — the first real setup is the next step.
+
 ## 2026-12-17 — the same claims in other words are checked too (verification rule)
 
 `guide/03-governance-rules.md` (trigger (b)) and rule 18 of `skeleton/CLAUDE.md.template` and

@@ -1,0 +1,38 @@
+# issue-tracking standard v1.0 — change it only by changing the standard (.github/ISSUES.md §12).
+name: Manual test
+description: A test only a person or a real device can run.
+labels: ["type: manual test"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What to test
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How
+      description: The steps, in order.
+      value: |
+        1.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: input
+    id: who
+    attributes:
+      label: Who or what device
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: Repo paths, one per line, or none.
+      value: none

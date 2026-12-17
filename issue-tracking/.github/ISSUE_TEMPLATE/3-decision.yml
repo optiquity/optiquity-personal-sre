@@ -1,0 +1,37 @@
+# issue-tracking standard v1.0 — change it only by changing the standard (.github/ISSUES.md §12).
+name: Decision
+description: A question only the owner can answer.
+labels: ["type: decision"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: The question, in plain words. At most 400 characters.
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: Each option with what it costs and what it gives.
+      value: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation
+      description: Which option, and why.
+    validations:
+      required: true
+  - type: textarea
+    id: blocks
+    attributes:
+      label: What it blocks
+      description: "#N, one per line, or none."
+      value: none
+    validations:
+      required: true

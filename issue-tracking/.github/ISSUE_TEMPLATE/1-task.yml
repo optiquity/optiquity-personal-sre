@@ -1,0 +1,48 @@
+# issue-tracking standard v1.0 — change it only by changing the standard (.github/ISSUES.md §12).
+name: Task
+description: Work to do — build, change, write, research or set up something.
+labels: ["type: task"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What this achieves and why. At most 400 characters.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: 1–10 items, each at most 150 characters, each checkable by someone else.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: checkboxes
+    id: stages
+    attributes:
+      label: Stages
+      description: The stages this issue needs (.github/ISSUES.md §7). Small issues skip the ones they don't need.
+      options:
+        - label: research
+        - label: design
+        - label: planning
+        - label: work and review
+        - label: testing
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: Repo paths of its design, plan or spec files, one per line, or none.
+      value: none
+    validations:
+      required: true
+  - type: textarea
+    id: blocked
+    attributes:
+      label: Blocked by
+      description: "#N or owner/repo#N, one per line, or none. Set GitHub's blocked-by relationship too."
+      value: none
+    validations:
+      required: true

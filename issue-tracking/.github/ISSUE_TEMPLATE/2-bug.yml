@@ -1,0 +1,40 @@
+# issue-tracking standard v1.0 — change it only by changing the standard (.github/ISSUES.md §12).
+name: Bug
+description: Something that does not work as intended.
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: At most 400 characters. Never paste secrets, personal details or test-data contents.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should have happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: Version, device, browser or system it happened on.
+    validations:
+      required: true
+  - type: input
+    id: caused
+    attributes:
+      label: Caused by
+      description: "#N if earlier work caused it (then it is a regression), else unknown."
+      value: unknown
