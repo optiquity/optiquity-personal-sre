@@ -3,6 +3,13 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-17 — issue tracking: its version is 0.1.0001, not v1.0
+
+Labels only: every "v1.0" in `issue-tracking/` now reads "version 0.1.0001" — the first lines of its
+files, the setup doc and the rules — and this changelog and the README say the same. Nothing else
+changed; a copy taken earlier works the same, and its labels can be corrected the same way. The example
+release "1.0" in its setup steps is a repo's own release, not the standard's version, and stays.
+
 ## 2026-12-17 — search engines: notify and check on production publishes only (E18)
 
 `guide/examples/E18-search-and-answer-engines.md` §5 and §6: a publish to a staging copy must not ping
@@ -12,7 +19,7 @@ nothing about the change. A staging publish skips both and says so, decided by t
 by whether the site has a public domain; a production publish is the test's control, which must reach
 both. Learned from a platform whose staging publishes did both.
 
-## 2026-12-17 — issue tracking in GitHub Issues: a setup folder (v1.0)
+## 2026-12-17 — issue tracking in GitHub Issues: a setup folder (version 0.1.0001)
 
 New: `issue-tracking/`. One way to track work in GitHub Issues, the same in every repo that uses it:
 - **The rules** (`.github/ISSUES.md`): one type and one status label per issue, every open issue in a release,

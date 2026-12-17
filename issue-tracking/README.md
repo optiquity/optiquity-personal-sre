@@ -1,4 +1,4 @@
-# Issue tracking in GitHub Issues — setup, v1.0
+# Issue tracking in GitHub Issues — setup, version 0.1.0001
 
 **For an AI session (or a person) working in one GitHub repo, whose owner has asked it to set up issue
 tracking.** It sets up one standard way to track work in GitHub Issues — the same labels, issue forms, rules
@@ -63,7 +63,7 @@ Ask the owner the current release's version and create its milestone the same wa
 **3. Add this paragraph** to each of `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` the repo has (create
 `CLAUDE.md` if it has none):
 
-> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (v1.0). Read it before you
+> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0001). Read it before you
 > open, change, claim or close an issue.
 
 **Then** commit and push with the owner's approval, and tell the owner it is set up. A public repo: also ask

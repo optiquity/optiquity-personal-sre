@@ -1,4 +1,4 @@
-# issue-tracking standard v1.0 — change it only by changing the standard (.github/ISSUES.md §12).
+# issue-tracking standard version 0.1.0001 — change it only by changing the standard (.github/ISSUES.md §12).
 name: Manual test
 description: A test only a person or a real device can run.
 labels: ["type: manual test"]

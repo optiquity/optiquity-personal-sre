@@ -1,5 +1,5 @@
-<!-- issue-tracking standard v1.0 — copied from the setup folder; change it only by changing the standard (§12). -->
-# How this repo tracks work in GitHub Issues — standard v1.0
+<!-- issue-tracking standard version 0.1.0001 — copied from the setup folder; change it only by changing the standard (§12). -->
+# How this repo tracks work in GitHub Issues — standard version 0.1.0001
 
 This repo tracks its work in GitHub Issues by one standard, the same in every repo that uses it.
 **Read this file before you open, change, claim or close an issue.**

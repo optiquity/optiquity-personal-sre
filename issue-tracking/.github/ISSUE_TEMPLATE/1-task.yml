@@ -1,4 +1,4 @@
-# issue-tracking standard v1.0 — change it only by changing the standard (.github/ISSUES.md §12).
+# issue-tracking standard version 0.1.0001 — change it only by changing the standard (.github/ISSUES.md §12).
 name: Task
 description: Work to do — build, change, write, research or set up something.
 labels: ["type: task"]
