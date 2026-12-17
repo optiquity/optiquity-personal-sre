@@ -84,7 +84,8 @@ Rules 1–18 are the framework's principles, same order and titles as `guide/03-
 18. **A claim about system state carries its evidence or its doubt.** `X (verified: <command>,
     <date>)` or `X (unverified)`. Before generalising a fix, list the candidates with a command.
     *"Nothing monitors X"*, *"X is not covered"*, *"the Nth instance of"*, *"the same class as"*
-    and *"X doesn't exist"* are verified before they are written.
+    and *"X doesn't exist"* — or any of these claims in other words, such as *"the last copy"* —
+    are verified before they are written.
 19. **Production/source defaults unchanged.**
 20. **Keep the status view in sync in the same commit** as any status/checklist change.
 21. *(your own locked rules)*

@@ -3,6 +3,18 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-17 — the same claims in other words are checked too (verification rule)
+
+`guide/03-governance-rules.md` (trigger (b)) and rule 18 of `skeleton/CLAUDE.md.template` and
+`skeleton/AGENTS.md.template`; text only.
+- The rule that five phrases are verified before they are written now also covers **any of those claims
+  in other words** — *"the last copy"*, *"the only place X remains"*, *"X is nowhere else"* (for a copy,
+  check with a command that lists every copy). The trigger is the shape — a claim about the whole system
+  from a local look — not the wording. A backup called the last place some settings remained, as a reason
+  to delete it, turned out not to be: the claim passed because it was not worded *"X doesn't exist"*.
+
+**Re-check your own rules file** if it lists these phrases word for word.
+
 ## 2026-12-16 — design templates 1.10: its two additions worded more plainly
 
 `skeleton/design/TEMPLATE-SHORT.md`, `TEMPLATE-LONG.md` and `RULES.md`; text only, no version change.

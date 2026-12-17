@@ -368,8 +368,15 @@ took one command. **A naming convention is not a property.**
 
 **(b) Treat these five phrases as requiring verification before they are written:**
 *"nothing monitors X"* · *"X is not covered"* · *"the Nth instance of"* · *"the same class as"* ·
-*"X doesn't exist."* ⚠ Each asserts something about the *whole* system from a *local* observation,
-and each is cheap to check and expensive to get wrong.
+*"X doesn't exist"* — **and any of these claims in other words**, such as *"the last copy"*, *"the
+only place X remains"* or *"X is nowhere else"* (for a copy, check with a command that lists every
+copy). ⚠ Each asserts something about the *whole* system from a *local* observation, and each is
+cheap to check and expensive to get wrong. **That shape is the trigger, not the wording:** the five
+phrases are its commonest forms.
+
+⚠ **A list matched by wording misses the same claim reworded.** In one fleet a backup was called the
+last place an app's sign-in settings remained, as a reason to delete it; a search afterwards found
+them in two older backups too. The claim slipped past because it was not worded *"X doesn't exist"*.
 
 ⚠ **Registries, config files and live telemetry are the system speaking.** The most common shape of
 this failure is an operator writing a confident claim about coverage while the file that records
