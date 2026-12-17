@@ -3,6 +3,15 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-17 — search engines: notify and check on production publishes only (E18)
+
+`guide/examples/E18-search-and-answer-engines.md` §5 and §6: a publish to a staging copy must not ping
+IndexNow, because the ping names production's addresses and nothing at them has changed; and it must not
+run the served check, which would inspect production, not the copy just published, so its result says
+nothing about the change. A staging publish skips both and says so, decided by the publish's target, not
+by whether the site has a public domain; a production publish is the test's control, which must reach
+both. Learned from a platform whose staging publishes did both.
+
 ## 2026-12-17 — issue tracking in GitHub Issues: a setup folder (v1.0)
 
 New: `issue-tracking/`. One way to track work in GitHub Issues, the same in every repo that uses it:

@@ -153,6 +153,11 @@ IndexNow by adding a registry row, with no change in its content repo.
 deploy that actually succeeded. *"The deploy worked"* and *"the notification worked"* are different
 facts and must not share an exit code.
 
+⚠ **Ping for production publishes only.** If the platform also publishes a staging copy, a staging
+publish must not ping: the ping names production's addresses, and nothing at them has changed.
+Decide on the publish's target, not on the site's configuration: *"the site has a public domain"* is just
+as true when its staging copy is published.
+
 ---
 
 ## 6. Check the served surface, not the build
@@ -169,6 +174,12 @@ platform, asserting **what the internet receives**:
 Neither substitutes for the other. Useful served-side assertions: every origin `robots.txt` directive
 survives to the edge · both sitemaps declared *and* reachable · no `X-Robots-Tag` suppressing indexing
 · canonical points at the canonical host · no internal-only hostnames in resource URLs.
+
+⚠ **Run the served check after production publishes only.** After a staging publish it still inspects
+what the internet receives, which is production, not the copy just published, so its result says nothing
+about the change. A staging publish skips it and says so. To test both skips, put stand-ins that only
+log in place of the ping and the checker, and run a production publish as the control, which must reach
+both: without it, an empty log after a staging publish cannot tell *skipped* from *broken*.
 
 ### ⚠ Three bugs found in that checker by running it — all the shape it exists to catch
 
