@@ -3,6 +3,29 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-17 — index ignore file: a `!` may bring back what git ignores
+
+`skeleton/repo-index/indexignore.template`, and this repo's own `.graphifyignore`: corrected. Both said a `!`
+in the index's ignore file can never bring back something `.gitignore` excluded, and told readers to check
+with `git check-ignore`. That depends on the tool and its version. Tested on a throwaway repo with graphify
+0.9.129's own file scan, it does bring it back, with three limits: a file inside a directory `.gitignore`
+excludes comes back only after a `!` for the directory, and that `!` brings back everything in it that no
+other line excludes; a `.gitignore` in a deeper directory still wins over the root's `!` (a `.graphifyignore`
+in that directory works); and a `!` does not undo the tool's built-in skips. `git check-ignore` answers only
+for git; check a `!` line against the indexer: in the list of files it would read, before a build if it can,
+and in its record of the files it read after one (graphify keeps that in `graphify-out/manifest.json`). Never
+write a `!` for anything secret: where the tool honours it, a `!` is never inert. The keep-some-of-a-directory
+example says when it needs the extra line, the generated-code note prefers a targeted `!` to the switch that
+reads every git-ignored file, and `guide/13-repo-comprehension.md` adds this to the questions to answer from
+your indexer's docs, and says to test the answers, since the docs may be wrong. This is also what lets issue
+tracking's setup step 4 (`!.issues/`) work.
+
+**To re-check your repo:** list the `!` lines in your index's ignore files (`grep -n '^!' .graphifyignore`,
+and any `.graphifyignore` in a subfolder). For each path git also ignores (`git check-ignore -v <path>`), look
+at what your indexer reads under it: a `!` for a directory may have brought in every file there, a secret
+included. If you turned on your indexer's switch for reading git-ignored files, consider a targeted `!` line
+instead.
+
 ## 2026-12-17 — issue tracking 0.1.0003: graphify reads every issue, and a session checks it
 
 `issue-tracking/` is now version 0.1.0003, which only adds:

@@ -46,10 +46,11 @@ because it converts "I don't know" into "here's a confident wrong answer."
 **The ignore file is not your `.gitignore`, and its semantics may change.** Indexers usually take
 their own exclusion list. Read the current docs for *matcher syntax* (glob? gitignore pathspec?
 `fnmatch`?), *precedence* (first match or last match wins?), and *interaction with `.gitignore`*
-(merged, or does the presence of your file replace it?). These differ **between versions of the
-same tool** — an exclusion file written for one minor version can silently change what's indexed
-after an upgrade. Re-read the rules when you upgrade, and treat the ignore file as config that
-needs review, not set-and-forget.
+(merged, or does the presence of your file replace it? can a `!` in yours bring back what git
+ignores?). Test the answers on a throwaway repo too: the docs may not say, and may be wrong. The
+answers differ **between versions of the same tool** — an exclusion file written for one minor
+version can silently change what's indexed after an upgrade. Re-read the rules when you upgrade, and
+treat the ignore file as config that needs review, not set-and-forget.
 
 **A refresh that fails is invisible.** Refresh hooks are written to be *non-blocking* — they must
 never fail your commit or push — so a broken one looks identical to a working one. Check the

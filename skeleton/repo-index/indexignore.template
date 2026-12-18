@@ -16,11 +16,37 @@
 #
 # ── INTERACTION WITH .gitignore ─────────────────────────────────────────────
 # Most indexers now MERGE .gitignore (every directory's, nested ones included)
-# with this file, evaluating this file LAST so it wins conflicts — but it can only
-# ever EXCLUDE MORE. A `!` here CANNOT re-include something .gitignore already
-# excluded. Check any rescue with:  git check-ignore -v <path>
-# If git excludes it, your rescue is inert.
-#   Effective scope = whole repo − .gitignore − this file − the tool's built-ins.
+# with this file, reading this file after the .gitignore beside it so it wins
+# conflicts there. Whether a `!` here can bring back something .gitignore
+# excluded DEPENDS ON THE TOOL AND ITS VERSION. graphify 0.9.129 can, with
+# three limits:
+#   · a file inside a directory .gitignore excludes comes back only after a `!`
+#     for the directory itself, and that brings back EVERYTHING in it that no
+#     other line excludes, so exclude again what you don't want (see the
+#     fixtures example below);
+#   · a .gitignore in a deeper directory still wins; put the `!` in an index
+#     ignore file in that same directory (graphify reads a .graphifyignore in
+#     a subdirectory too);
+#   · a `!` does not undo the tool's built-ins (dependency dirs, secret names).
+# `git check-ignore -v <path>` answers only for git. Check each `!` line against
+# the indexer: ask it which files it would read without building, if it can,
+# and after a build, look for the path in its record of the files it read.
+# graphify 0.9.129 has no command for the first, but the Python it is installed
+# in (the first line of the `graphify` command names it) can list them, grouped
+# by kind, writing only a cache of file hashes to graphify-out/cache/:
+#   PY="$(head -1 "$(command -v graphify)" | cut -c3-)"
+#   "$PY" -c "import pathlib, graphify.detect as d; print(d.detect(pathlib.Path('.'))['files'])"
+# After a build it records the files it read in graphify-out/manifest.json, by
+# path from the repo root. An entry can be left over from an earlier build, so
+# a miss there is conclusive and a hit is not:
+#   grep -F '"docs/notes.md"' graphify-out/manifest.json
+# Never write a `!` for anything secret: where the tool honours it, a `!` is
+# never inert. If a `!` for a directory could reach a secret inside it, exclude
+# the secret again, and check before the first full build; after one, the
+# secret has already been read.
+#   Effective scope = whole repo − .gitignore − this file − the tool's built-ins,
+#   plus what this file's `!` lines bring back from .gitignore, where the tool
+#   allows that.
 #
 # Your indexer almost certainly prunes deps/build/cache dirs (node_modules, .venv,
 # build, dist, target, its own output dir, caches) automatically. Don't re-list them.
@@ -60,8 +86,11 @@ secrets/
 .vscode/
 
 # ── Vendored / generated code — usually noise, occasionally the point ────────
-# Exclude by default; if generated code IS what you need indexed, keep it and see
-# your indexer's flag for including git-ignored files.
+# Exclude by default. If generated code IS what you need indexed, delete the
+# `generated/` line; if .gitignore also excludes it, add `!generated/` where
+# your indexer allows that (see above), rather than its switch for reading
+# git-ignored files, which brings back everything .gitignore keeps out, secrets
+# included.
 vendor/
 generated/
 
@@ -72,7 +101,11 @@ generated/
 
 # ── Large fixtures/data with no semantic value ───────────────────────────────
 # The keep-some-of-a-directory idiom: exclude the contents, then re-include what
-# matters. Works ONLY if .gitignore doesn't already exclude them (see above).
+# matters. If .gitignore excludes the directory itself, you need the first line
+# too, where your indexer allows that (see above); if .gitignore excludes only
+# its contents (test-fixtures/* or test-fixtures/**), leave it out: the `!` file
+# lines are enough.
+# !test-fixtures/
 # test-fixtures/*
 # !test-fixtures/README.md
 # !test-fixtures/manifest.txt
