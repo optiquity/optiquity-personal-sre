@@ -3,6 +3,20 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-17 — issue tracking 0.1.0002: a read-only local copy of the issues
+
+`issue-tracking/` is now version 0.1.0002. Each checkout keeps a read-only copy of the repo's issues in
+`.issues/`, made by the third-party tool `gh-issue-sync` 0.3.0, so tools can search the issues and connect
+them with each other and with the code:
+- **Setup step 4** (`README.md`): lines that keep the copy out of git, let graphify index it if the repo
+  uses graphify (tested with 0.9.129), and build it. Running them again changes nothing.
+- **The step 3 paragraph** gains one sentence: refresh the copy at the start of every session.
+- **Section 13 of the rules** (`.github/ISSUES.md`): how to refresh, search and never change the copy, and
+  what to tell the user when the refresh fails. Issues still change only as section 11 says.
+
+Every version only adds: a repo still on 0.1.0001 keeps working as it was. To update, follow the setup
+folder's "Updating to a newer version".
+
 ## 2026-12-17 — alerts that say what to do
 
 - `guide/17-monitoring.md`, "Alerts a human will actually read": an alert can fire on time and still

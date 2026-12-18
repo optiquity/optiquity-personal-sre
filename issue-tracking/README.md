@@ -1,14 +1,15 @@
-# Issue tracking in GitHub Issues — setup, version 0.1.0001
+# Issue tracking in GitHub Issues — setup, version 0.1.0002
 
 **For an AI session (or a person) working in one GitHub repo, whose owner has asked it to set up issue
 tracking.** It sets up one standard way to track work in GitHub Issues — the same labels, issue forms, rules
-and monthly review in every repo that uses it. Everything you need is in this folder.
+and monthly review in every repo that uses it, and a read-only local copy of the issues for searching. Everything
+you need is in this folder.
 
 **Before you start:** if the repo already tracks its work somewhere else — another tracker, or GitHub issues
 that don't follow this standard — stop and settle with the owner what happens to it first. That is the repo's
 own work; this folder does not cover it.
 
-## Three steps
+## Four steps
 
 Run them at the root of the repo's working copy, with `gh` signed in with write access (`gh auth status`).
 
@@ -63,8 +64,26 @@ Ask the owner the current release's version and create its milestone the same wa
 **3. Add this paragraph** to each of `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` the repo has (create
 `CLAUDE.md` if it has none):
 
-> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0001). Read it before you
-> open, change, claim or close an issue.
+> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0002). Read it before you
+> open, change, claim or close an issue. At the start of each session, refresh the read-only local copy of the
+> issues with `[ -d .issues/.sync ] || gh-issue-sync init; gh-issue-sync pull --all --force`; if it fails, tell
+> the user what section 13 of that file says to do.
+
+**4. Set up the read-only local copy of the issues.** It needs
+[`gh-issue-sync`](https://github.com/mitsuhiko/gh-issue-sync) 0.3.0, a third-party tool that copies a repo's
+issues into Markdown files, on this machine (`gh-issue-sync --version`), and `gh` signed in with the `read:project` permission (`gh auth status`). This setup
+never installs either: if one is missing, tell the owner what section 13 of `.github/ISSUES.md` says. Then:
+
+```sh
+add() { [ -f "$2" ] && [ -n "$(tail -c1 "$2")" ] && echo >> "$2"; grep -qxF -- "$1" "$2" 2>/dev/null || echo "$1" >> "$2"; }
+add '.issues/' .gitignore; add '!.issues/' .graphifyignore; add '.issues/.sync/' .graphifyignore
+[ -d .issues/.sync ] || gh-issue-sync init; gh-issue-sync pull --all --force
+```
+
+The first `add` keeps the copy out of git. The other two matter only if the repo uses graphify, a tool that
+indexes a repo for searching: they let it index the issues but not the tool's own second copy of each one
+(tested with graphify 0.9.129). Running the lines again changes nothing. The last line builds the copy in `.issues/`;
+each checkout — each machine, each worktree — builds its own, and every session refreshes it at its start.
 
 **Then** commit and push with the owner's approval, and tell the owner it is set up. A public repo: also ask
 the owner to limit who can open issues to collaborators, in the repo's settings under Issues.
@@ -72,4 +91,10 @@ the owner to limit who can open issues to collaborators, in the repo's settings 
 ## Updating to a newer version
 
 Copy the newer `.github/` files over the old ones — keeping the repo's own lines at the end of
-`periodic-tasks.txt` — and run step 2's label commands again.
+`periodic-tasks.txt` — and run step 2's label commands again. Then replace the step 3 paragraph in `CLAUDE.md`,
+`AGENTS.md` and `GEMINI.md` with the current one, run step 4, and commit and push with the owner's approval.
+Every version only adds: a repo not yet updated keeps working as it was.
+
+**What each version added:**
+- **0.1.0002** — the read-only local copy of the issues: step 4, the paragraph's last sentence, and section 13
+  of `ISSUES.md`.

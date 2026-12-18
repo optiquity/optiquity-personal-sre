@@ -1,4 +1,4 @@
-<!-- issue-tracking standard version 0.1.0001 — copy to docs/postmortems/YYYY-MM-DD-<issue number>-<short-name>.md (.github/ISSUES.md §8). -->
+<!-- issue-tracking standard version 0.1.0002 — copy to docs/postmortems/YYYY-MM-DD-<issue number>-<short-name>.md (.github/ISSUES.md §8). -->
 # Postmortem — <short name>
 
 - **Regression:** #<bug issue> · **caused by:** #<earlier issue> · **written:** YYYY-MM-DD

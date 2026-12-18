@@ -1,5 +1,5 @@
-<!-- issue-tracking standard version 0.1.0001 — copied from the setup folder; change it only by changing the standard (§12). -->
-# How this repo tracks work in GitHub Issues — standard version 0.1.0001
+<!-- issue-tracking standard version 0.1.0002 — copied from the setup folder; change it only by changing the standard (§12). -->
+# How this repo tracks work in GitHub Issues — standard version 0.1.0002
 
 This repo tracks its work in GitHub Issues by one standard, the same in every repo that uses it.
 **Read this file before you open, change, claim or close an issue.**
@@ -157,7 +157,8 @@ owner's.**
 
 ## 11. Tools
 
-Use `gh` or the GitHub MCP server. Quote labels, which contain spaces. Useful commands:
+Use `gh` or the GitHub MCP server to change issues; to search them, use the local copy (§13). Quote labels,
+which contain spaces. Useful commands:
 
 ```sh
 gh issue list --label "status: planned" --milestone "1.0"          # ready to start
@@ -172,3 +173,33 @@ gh issue close 12 --reason completed --comment "Landed in <commit link>; tested 
 **Only the owner approves a change** — a new status, label, type, field or rule. Propose it with a reason,
 usually in the monthly review. The standard's version is on this file's first line; the setup folder it came
 from holds the current one; its README says how to update this repo.
+
+## 13. The local copy of the issues — read-only
+
+Each checkout keeps a read-only copy of this repo's issues in `.issues/`, made by
+[`gh-issue-sync`](https://github.com/mitsuhiko/gh-issue-sync), so tools can search the issues and connect them
+with each other and with the code. Git ignores it; graphify, if the repo uses it, indexes it.
+Each checkout — each machine, each worktree — has its own.
+
+- **Refresh it at the start of every session.** The session runs this itself; the user never has to:
+  ```sh
+  [ -d .issues/.sync ] || gh-issue-sync init; gh-issue-sync pull --all --force
+  ```
+  The first run in a checkout downloads every issue; after that, only what changed.
+- **If it fails, tell the user what to do, and carry on without the copy** — read issues with `gh issue list`
+  and `gh issue view`:
+  - `command not found` — `gh-issue-sync` 0.3.0 is not installed on this machine. Say so; never install it
+    yourself.
+  - an error naming `read:project` — the user runs `gh auth refresh -h github.com -s read:project` and approves
+    it in the browser.
+  - `gh` not signed in — the user runs `gh auth login`.
+  - anything else — show the user the error.
+- **If the user asks how to refresh the copy**, give them the command above.
+- **Search it** with graphify if the repo uses it, or with `grep -r "<words>" .issues/open .issues/closed`. The top of each file
+  holds the issue's labels, its release, and its parent, blocked-by and blocks links. Comments are not copied:
+  read them with `gh issue view <number> --comments`.
+- **It can be behind GitHub.** Before claiming, changing or closing an issue, check it with
+  `gh issue view <number>`.
+- **Never change it.** Don't edit files in `.issues/`; never run `gh-issue-sync push` or `sync`, which write to
+  GitHub, nor `new`, `edit`, `close` or `reopen`, which queue local changes for the next push. Change issues
+  only as §11 says. The next refresh erases any local edit.
