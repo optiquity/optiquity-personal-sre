@@ -1,4 +1,4 @@
-# issue-tracking standard version 0.1.0002 — change it only by changing the standard (.github/ISSUES.md §12).
+# issue-tracking standard version 0.1.0003 — change it only by changing the standard (.github/ISSUES.md §12).
 # Opens "<name> — <period>" for each task in .github/periodic-tasks.txt that has no issue yet for this period.
 name: Periodic issues
 on:

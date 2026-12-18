@@ -1,4 +1,4 @@
-# Issue tracking in GitHub Issues — setup, version 0.1.0002
+# Issue tracking in GitHub Issues — setup, version 0.1.0003
 
 **For an AI session (or a person) working in one GitHub repo, whose owner has asked it to set up issue
 tracking.** It sets up one standard way to track work in GitHub Issues — the same labels, issue forms, rules
@@ -64,26 +64,33 @@ Ask the owner the current release's version and create its milestone the same wa
 **3. Add this paragraph** to each of `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` the repo has (create
 `CLAUDE.md` if it has none):
 
-> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0002). Read it before you
+> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0003). Read it before you
 > open, change, claim or close an issue. At the start of each session, refresh the read-only local copy of the
 > issues with `[ -d .issues/.sync ] || gh-issue-sync init; gh-issue-sync pull --all --force`; if it fails, tell
 > the user what section 13 of that file says to do.
 
 **4. Set up the read-only local copy of the issues.** It needs
-[`gh-issue-sync`](https://github.com/mitsuhiko/gh-issue-sync) 0.3.0, a third-party tool that copies a repo's
-issues into Markdown files, on this machine (`gh-issue-sync --version`), and `gh` signed in with the `read:project` permission (`gh auth status`). This setup
-never installs either: if one is missing, tell the owner what section 13 of `.github/ISSUES.md` says. Then:
+[`gh-issue-sync`](https://github.com/mitsuhiko/gh-issue-sync) 0.3.0, a third-party tool that copies a repo's issues
+into Markdown files, on this machine (`gh-issue-sync --version`), and `gh` signed in with the `read:project`
+permission (`gh auth status`). This setup never installs either: if one is missing, tell the owner what section 13
+of `.github/ISSUES.md` says. Then:
 
 ```sh
 add() { [ -f "$2" ] && [ -n "$(tail -c1 "$2")" ] && echo >> "$2"; grep -qxF -- "$1" "$2" 2>/dev/null || echo "$1" >> "$2"; }
 add '.issues/' .gitignore; add '!.issues/' .graphifyignore; add '.issues/.sync/' .graphifyignore
+add '!.issues/open/*' .graphifyignore; add '!.issues/closed/*' .graphifyignore
 [ -d .issues/.sync ] || gh-issue-sync init; gh-issue-sync pull --all --force
 ```
 
-The first `add` keeps the copy out of git. The other two matter only if the repo uses graphify, a tool that
+The first `add` keeps the copy out of git. The other four matter only if the repo uses graphify, a tool that
 indexes a repo for searching: they let it index the issues but not the tool's own second copy of each one
-(tested with graphify 0.9.129). Running the lines again changes nothing. The last line builds the copy in `.issues/`;
-each checkout — each machine, each worktree — builds its own, and every session refreshes it at its start.
+(tested with graphify 0.9.129). The `!.issues/` line names the folder itself: a `!` for a file inside a folder
+`.gitignore` excludes brings nothing back. The `!.issues/open/*` and `!.issues/closed/*` lines keep every issue
+in even when another line, such as a pattern for archived files, matches its name. A graphify that cannot reach
+past `.gitignore` at all indexes no issues, so if the repo uses graphify, run the check in section 13 of
+`.github/ISSUES.md` after its next graph build. Running the lines again changes nothing. The last line builds
+the copy in `.issues/`; each checkout — each machine, each worktree — builds its own, and every session
+refreshes it at its start.
 
 **Then** commit and push with the owner's approval, and tell the owner it is set up. A public repo: also ask
 the owner to limit who can open issues to collaborators, in the repo's settings under Issues.
@@ -98,3 +105,5 @@ Every version only adds: a repo not yet updated keeps working as it was.
 **What each version added:**
 - **0.1.0002** — the read-only local copy of the issues: step 4, the paragraph's last sentence, and section 13
   of `ISSUES.md`.
+- **0.1.0003** — graphify reads every issue in the local copy, and a session checks that it does: two lines and
+  their explanation in step 4, and one point in section 13 of `ISSUES.md`.

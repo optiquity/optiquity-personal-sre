@@ -3,6 +3,20 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-17 — issue tracking 0.1.0003: graphify reads every issue, and a session checks it
+
+`issue-tracking/` is now version 0.1.0003, which only adds:
+- **Setup step 4** gains two lines for `.graphifyignore`, `!.issues/open/*` and `!.issues/closed/*`: a folder
+  brought back by `!.issues/` still loses any issue that another line matches, such as a pattern for archived
+  files. Its text now says why the `!` line names the folder itself.
+- **Section 13 of the rules** (`.github/ISSUES.md`): if the repo uses graphify, after each graph build a session
+  checks that the graph holds the issues (`0` it does, `1` it doesn't, `2` no graph yet) and, when it doesn't,
+  tells the user, with the likely causes.
+
+Tested with graphify 0.9.129's own file scan: with the new lines every issue was read and the copy tool's own
+files were not. A real graph build containing issues has not been tested. A repo on 0.1.0001 or 0.1.0002 can go
+straight to 0.1.0003: follow the setup folder's "Updating to a newer version".
+
 ## 2026-12-17 — issue tracking 0.1.0002: a read-only local copy of the issues
 
 `issue-tracking/` is now version 0.1.0002. Each checkout keeps a read-only copy of the repo's issues in

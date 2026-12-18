@@ -259,7 +259,7 @@ skeleton/       # generic starter files you copy + fill (all placeholders, no se
   launcher/ (macOS: keep privacy approvals across package updates — optional)
 issue-tracking/ # GitHub Issues, one standard for every repo: rules, four issue forms, labels, a daily job
                 #   that opens periodic issues, a read-only local copy of the issues — a setup folder
-                #   another repo's AI session copies from (version 0.1.0002)
+                #   another repo's AI session copies from (version 0.1.0003)
 scripts/        # grep-guard (the never-leak backstop) + pre-commit hook · check-guide-links.py · check-rules-templates.py
 CHANGELOG.md    # what changed, newest first — what to re-check in your own repo
 GETTING-STARTED.md # ▶ the front door: intro + requirements + step-by-step

@@ -1,5 +1,5 @@
-<!-- issue-tracking standard version 0.1.0002 — copied from the setup folder; change it only by changing the standard (§12). -->
-# How this repo tracks work in GitHub Issues — standard version 0.1.0002
+<!-- issue-tracking standard version 0.1.0003 — copied from the setup folder; change it only by changing the standard (§12). -->
+# How this repo tracks work in GitHub Issues — standard version 0.1.0003
 
 This repo tracks its work in GitHub Issues by one standard, the same in every repo that uses it.
 **Read this file before you open, change, claim or close an issue.**
@@ -195,9 +195,19 @@ Each checkout — each machine, each worktree — has its own.
   - `gh` not signed in — the user runs `gh auth login`.
   - anything else — show the user the error.
 - **If the user asks how to refresh the copy**, give them the command above.
-- **Search it** with graphify if the repo uses it, or with `grep -r "<words>" .issues/open .issues/closed`. The top of each file
-  holds the issue's labels, its release, and its parent, blocked-by and blocks links. Comments are not copied:
-  read them with `gh issue view <number> --comments`.
+- **Search it** with graphify if the repo uses it, or with `grep -r "<words>" .issues/open .issues/closed`. The top
+  of each file holds the issue's labels, its release, and its parent, blocked-by and blocks links. Comments are not
+  copied: read them with `gh issue view <number> --comments`.
+- **If the repo uses graphify, check that it reads the copy** after each graph build, once `.issues/open` or
+  `.issues/closed` holds a file (with no issues yet there is nothing to check). From the repo root:
+  ```sh
+  grep -Eq '"source_file": *"([^"]*/)?\.issues/(open|closed)/' graphify-out/graph.json; echo $?
+  ```
+  `0`: it reads the copy. `2`: there is no graph here yet; check after the next build. `1`: it does not read
+  the copy. Tell the user, with the output of `graphify --version`. graphify 0.9.129 reads it with setup step
+  4's lines; it misses it when the graph was built with `--code-only`, when an ignore line matches the issue
+  files (in `.gitignore`, `.graphifyignore`, or one inside `.issues/`), or, in an older graphify, when
+  `!.issues/` cannot bring back a folder that git ignores.
 - **It can be behind GitHub.** Before claiming, changing or closing an issue, check it with
   `gh issue view <number>`.
 - **Never change it.** Don't edit files in `.issues/`; never run `gh-issue-sync push` or `sync`, which write to
