@@ -302,7 +302,9 @@ Old server working copies to remove once every session is back: …
    - **Ask what does the serving, not the app around it:** for containers, the engine's own status and `docker ps -a`,
      then one real address. An open container app proves nothing
      ([09 · Runtimes](../../guide/09-runtimes.md#owning-it--the-runtime-is-itself-a-stateful-dependency)). If the
-     engine doesn't answer, start it with the runtime's own command, on your go, and ask again.
+     engine doesn't answer and a job of yours starts a crashed one by itself (same chapter), wait about five
+     minutes and read its mail first. If it still doesn't answer, start it with the runtime's own command, on
+     your go, and ask again.
    - **Read which alerts are still open.** The first ones arrive with the shutdown and look like the restart you
      planned. Once the machine's own alert clears, treat any other that is still open after its next check as a
      fault until it is explained. In the source fleet the alerts for a crashed container engine were mailed, and

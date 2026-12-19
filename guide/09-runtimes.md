@@ -122,7 +122,30 @@ ones, and `unless-stopped` ones that had not been stopped, but not `on-failure` 
   give without one. Look in that list for anything stopped that should be up.
 - **Have another machine request one real address** on a schedule ([17 · Monitoring](17-monitoring.md)). A check
   that runs in a container on the same engine goes down with it.
-- ⛏ TODO: starting a crashed engine again with nobody there. The source fleet has not settled how.
+- **On an unattended server, have a small job start a crashed engine again.** The job, its mail and whatever
+  watches it must all run outside the containers, because anything inside them is down with the engine. The
+  source fleet's runs every two minutes, on the server only, by these rules:
+  - **Read the engine's state with a command that can't start it.** One runtime's command that only shows its
+    settings turned out to start a stopped engine. Try yours on a stopped one first.
+  - **Act on the second "stopped" in a row,** at least a minute after the first, so that a short stop is less
+    likely to be taken for a crash. Before longer work on the engine, unload the job.
+  - **Tell a crash from a stop on purpose,** and leave a stop on purpose alone. In the runtime used there, a
+    normal stop writes a line near the end of the engine's log, and a crash leaves none. A normal shutdown of
+    the machine writes it too, so count the line only if the log is newer than the machine's last start; if
+    it is older, the engine never came up after the restart, and the job starts it.
+  - **If the state or the log can't be read, or the log is empty,** start nothing, and mail once.
+  - **One start, then a person.** If the engine stops again within the hour, leave it stopped until a person
+    starts it, and mail once. Keep that on disk, so that the job remembers it on its next run.
+  - **Give the start a time limit,** and mail whether it worked or not.
+  - **Have another check alarm when the job itself stops running.**
+
+  ⚠ *Tested so far on a laptop with no containers, by crashing the engine on purpose: after the first crash it
+  was running again in about three minutes, after a second soon after it was left stopped, and a stop by
+  command was left alone. On the server, the mail and the alarm for a stopped job were seen to arrive. The rules
+  for an old log, a missing one, an unclear state and a start that fails were tested with made-up inputs
+  only; the one for an empty log was not tested. The job has not yet met a real
+  crash or a machine still busy starting up. After the login crash described above, a
+  person ran the same start command, and it brought every container back.*
 
 ⚠ **Don't let the runtime update itself under you.** Desktop runtimes in particular like to
 auto-update. An update that changes the embedded VM, the network stack, or compose semantics will

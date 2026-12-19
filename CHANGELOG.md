@@ -3,6 +3,17 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-19 — a crashed container engine, started again with nobody there
+
+`guide/09-runtimes.md`: a first answer to the chapter's open question (its ⛏ TODO): the rules for a
+small job that starts a crashed engine again, leaves a stop on purpose alone, and gives up after a second
+crash within the hour; and what is not proven yet. `skeleton/sessions/STARTING.md`, part E: after a restart, give such a job
+its few minutes before starting the engine by hand.
+
+**Re-check your own repo:** if a machine runs your containers with nobody there, ask what would start its
+engine again at 3 am. If you have a job that does, check that it leaves a stop on purpose alone, and that
+something notices when the job itself stops running.
+
 ## 2026-12-19 — four lessons from running it
 
 - `skeleton/monitoring/gatus-config.yaml.template`: the sample alert for an app corrected. It said how to
