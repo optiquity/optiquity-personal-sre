@@ -148,8 +148,26 @@ the remote refuses because main moved, go back to the fetch, and for such a comm
 a lock taken meanwhile is one way main moves. ⚠ **Name the checks.** Write down which check runs for which
 files, or give one command that runs them all. With "the repo's checks" and no list, the check people
 remember is the one that runs. In the source fleet, a change to the session server landed with its own test
-failing, and another session found it. A conflict in its own files: it resolves it. In a file another live
-session is working on: it messages that session first, and asks the operator when in doubt. Each request to
+failing, and another session found it.
+
+⚠ **If you commit only part of a file, test the commit itself.** The file in your folder is not the one you
+are committing, so checks run there test something else.
+
+- **Keep the lines around each piece:** use `git add -p`, or a patch from a plain `git diff`; never `-U0` or
+  `git apply --unidiff-zero`. Without those lines git can put a piece in the wrong place and report success.
+  In the source fleet it did: the checks had passed on a scratch copy made another way, and a clone of the
+  commit showed the fault before the push.
+- **Rebase with `git rebase --autostash <remote>/main`:** the rest of the file is still uncommitted, and a
+  plain rebase refuses to start. Read what it prints: if your uncommitted edits clash with main it still
+  exits 0, leaving the file in conflict and the edits in the stash. Resolve the file, then drop that one
+  stash entry by its name; every working copy of the repo shares the same stash.
+- **Then clone and run the checks there:** `git clone -q . <empty temporary folder>`. A plain copy without
+  git's history makes some checks fail for no real reason. The clone has no ignored files and no hooks, so
+  copy in what the checks need; and its `origin/main` is your local `main`, so give a check that compares with
+  the remote the commit it should compare with.
+
+A conflict in its own files: it resolves it. In a file another live session is working on: it messages that
+session first, and asks the operator when in doubt. Each request to
 the operator stands alone — it names the session and the project, and is never buried in a status report.
 
 ### §3 Who edits what

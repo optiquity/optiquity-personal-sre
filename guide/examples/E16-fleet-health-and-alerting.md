@@ -184,9 +184,10 @@ docker compose up -d ts-<svc>        # sidecar shares the netns — see the gotc
 
 **The sidecar gotcha** (bites anyone using the `network_mode: service:<app>` publishing pattern):
 touching the app container breaks the sidecar's networking — the app stays healthy while its
-published URL goes dark. `restart` the app → restart the sidecar; **recreate** the app (new
-container id) → **recreate** the sidecar, since a plain restart still points at the dead id. Sweep
-your published URLs after any such change. Better: avoid the restart entirely — dashboard
+published URL goes dark. `restart` the app, or stop and start it → restart the sidecar (a start does
+nothing to one still running, so an alert that says how to start the app needs this step too);
+**recreate** the app (new container id) → **recreate** the sidecar, since a plain restart still points
+at the dead id. Sweep your published URLs after any such change. Better: avoid the restart entirely — dashboard
 provisioners and config-reload endpoints usually apply changes without touching the container.
 
 ### 7. Make the inbox filterable — one subject shape

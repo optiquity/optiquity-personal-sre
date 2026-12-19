@@ -474,9 +474,16 @@ container breaks the sidecar's networking** — the app stays healthy but its pu
 
 | What you did | Fix |
 |---|---|
-| `docker restart <app>` (id unchanged) | `docker restart ts-<app>` |
+| `docker restart <app>`, or a stop and then a start (id unchanged) | `docker restart ts-<app>`. ⚠ A start command for both is not enough: it starts what is stopped, and the sidecar is still running. |
 | `docker compose up -d <app>` / recreate (**new** id) | `docker compose up -d ts-<app>` — a plain restart fails; it still points at the dead container id |
-| **Nothing — the app restarted by itself** (a crash and its restart policy, or a boot where the sidecar joined first) | Recreate the sidecar. ⚠ This is the dangerous row: no human action to remember, and the sidecar keeps "running" in an empty namespace. In one fleet it stayed dark for four days; only an endpoint check noticed. **Monitor the published URL, not the container state.** |
+| **Nothing — the app restarted by itself** (a crash and its restart policy, or a boot where the sidecar joined first) | `docker restart ts-<app>`: the id is unchanged, as in the first row. ⚠ This is the dangerous row: no human action to remember, and the sidecar keeps "running" in an empty namespace. In one fleet it stayed dark for four days; only an endpoint check noticed. **Monitor the published URL, not the container state.** |
+
+**Put the sidecar's restart in the alert text too**, if an alert tells its reader how to start the app. In
+the source fleet several alerts gave a command that only starts the app and its sidecar. In a test, an
+app stopped and started again stayed unreachable, its sidecar still "running", until the sidecar was
+restarted. Go by how a sidecar is attached, not by its name:
+`docker inspect -f '{{.HostConfig.NetworkMode}}' ts-<app>` prints `container:<id>` for one that shares
+another container's network; anything else needs none of this.
 
 Sweep your published URLs after any such change; anything returning no response needs its sidecar
 restarted or recreated. Better still, **avoid the restart**: dashboard provisioners and config

@@ -253,6 +253,49 @@ cache-busting query string returns 200 immediately, which is the tell.
 **A fix is not complete until the cache is purged**, and this is invisible from the origin. Any deploy
 that changes static assets needs a purge.
 
+### ⚠ The CDN can change your pages after they leave your server
+
+A proxying CDN can add to your HTML on the way through: a bot-detection script, an analytics beacon.
+The detection script sets a cookie when it runs, before your consent banner is answered; the one seen
+was set to last a year. In the source fleet a bot protection nobody had planned was found switched on
+while a site was going public, and its home page carried a script that the CDN documents as part of
+that protection. Switching the protection off did not remove the script: it was still there about an
+hour later. The origin was correct throughout, and the checks of the public address passed too, because
+none of them looked for something added.
+
+- **After going public, compare the public page with your own copy:**
+
+  ```sh
+  curl -fsSL https://<domain>/ -o public.html &&
+  curl -fsSL https://<mesh-hostname>/ -o private.html &&
+  cmp public.html private.html && echo same
+  ```
+
+  A page that differs on every request can't be compared this way: look in the public copy for scripts
+  you did not write.
+- **Open it in a real browser with a fresh profile** and list the cookies set before you answer the
+  consent banner. `curl` runs no scripts, so it never sees a cookie that a script sets.
+- **Mark the pages `Cache-Control: no-transform`** if you want them delivered as sent. Cloudflare
+  [documents this](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/javascript-detections/)
+  as what stops its script, and in the source fleet it did, at once. It also stops Cloudflare adding its
+  own analytics beacon, and compressing the page, so your proxy has to compress instead. If your CDN
+  caches pages, purge them after the change. If a firewall rule of yours uses the detection's result, don't
+  do this: Cloudflare then reports that result as missing.
+- ⚠ **Then check that the page is still compressed.** Caddy, for one, does not compress a response
+  already marked `no-transform`. The `>` below sets the header last, after compression has been decided;
+  in a test without it, the page went out at more than twice the size. The matcher keeps the mark on
+  pages, so your other files keep their own caching. Put all three lines in the same block, in this order:
+
+  ```
+  @pages path_regexp pages (^|/)[^./]*/?$|\.html$
+  header @pages >Cache-Control "no-cache, no-transform"
+  encode @pages zstd gzip
+  ```
+
+  Keep the `encode` you already have for other files. Leave out the paths of any app that sends its own
+  `private` or `no-store`, such as an admin panel or an API, because this replaces its header. Your error
+  page needs the same two directives inside its `handle_errors`, without the matcher.
+
 ### ⚠ Exposing an app exposes everything under its path
 
 Proxying `/<app>*` to a CMS publishes **its admin panel too**. Check explicitly:

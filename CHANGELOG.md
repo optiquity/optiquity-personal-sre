@@ -3,6 +3,26 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-19 — four lessons from running it
+
+- `skeleton/monitoring/gatus-config.yaml.template`: the sample alert for an app corrected. It said how to
+  start a stopped container, and not that a sidecar sharing its network must be restarted too; until it is,
+  the app stays unreachable at its published address. `skeleton/monitoring/README.md`,
+  `guide/examples/E13-fleet-metrics-stack.md` and `E16-fleet-health-and-alerting.md` now cover a stop and a
+  start as well as a restart. The README shows how to tell whether a sidecar shares the app's network, and no
+  longer says to recreate one when a restart is enough; `fleet-container-check`'s printed advice now says
+  *replaced*, not *restarts*.
+- `guide/examples/E17-public-websites.md`: a CDN can add a script to your pages after they leave your server,
+  and the script can set a cookie before the visitor has agreed to any. How to see it and how to stop it.
+- `guide/examples/E10-fleet-update-pass.md`: read the full version on both sides before calling an
+  update a security fix.
+- `skeleton/sessions/README.md`, §2: if you commit only part of a file, how to stage it, and why to run the
+  checks on a clone of the commit.
+
+**Re-check your own repo:** look in your alert texts for a start command for any app whose sidecar shares
+its network, and add the sidecar's restart. If your site is behind a CDN, compare its public home page with
+your own copy, and look at its cookies in a fresh browser profile.
+
 ## 2026-12-18 — after a restart, check the services first
 
 From the source fleet's second restart run from a record: every session came back, and the container engine had

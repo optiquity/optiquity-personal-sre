@@ -72,6 +72,19 @@ Not everything should be updated the same way:
   advance them. A security-sensitive tool stuck years behind on a "self-maintaining" box is exactly
   the drift a deliberate pass is meant to catch.
 
+⚠ **Before calling an update a security fix, read the full version on both sides.** A program's own
+`--version` can leave out part of it. In the source fleet a database server printed three numbers of a
+four-number version. Compared with the vendor's release notes it looked one security release behind, and
+the update was approved; the fix had been installed weeks before. Reading the package version just before
+applying the update saved a needless restart. Ask for the package by name on both sides, or for the
+image's own version variable if it has one (`printenv <NAME>`: that one only, since a full list prints
+secrets too). An image that compiled the program itself has no package to ask.
+
+```sh
+docker exec <container> rpm -q <package>                    # what runs now (dpkg -s on Debian images)
+docker run --rm --entrypoint rpm <new-image> -q <package>   # what the update would bring
+```
+
 ### 3. Update per machine, verify, record
 
 - One node at a time; **refresh the index first**, then update the classified-safe set.

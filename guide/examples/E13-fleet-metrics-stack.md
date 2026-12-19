@@ -103,9 +103,10 @@ it powers a machine down.
 - **Container image pulls hang headless** when a credential helper wants a GUI keychain — pull from an
   interactive session, or bypass the helper with an empty `DOCKER_CONFIG` for public images.
 - **Touching an app container strands its Serve sidecar** (it shares the app's network namespace).
-  Two cases, two fixes: `restart` the app (id unchanged) → **restart** the sidecar; **recreate** the
-  app (new container id) → **recreate** the sidecar, because a plain restart still points at the dead
-  id. Sweep your published URLs afterwards — the app stays healthy while its URL goes dark. See
+  Two cases, two fixes: `restart` the app, or stop and start it (id unchanged) → **restart** the
+  sidecar; **recreate** the app (new container id) → **recreate** the sidecar, because a plain restart
+  still points at the dead id. Sweep your published URLs afterwards — the app stays healthy while its
+  URL goes dark. See
   [E16 § 6](E16-fleet-health-and-alerting.md).
 
 ## What you learn from this example

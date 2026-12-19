@@ -284,7 +284,7 @@ def main():
         print("\n  To update one:  edit the tag in the compose file, then")
         print("    docker compose pull <svc> && docker compose up -d <svc>")
         print("  ⚠ A sidecar that JOINS the service's network namespace (network_mode: service:/container:)")
-        print("    must be recreated after it: when its target restarts, it is left in the old, empty")
+        print("    must be recreated after it: when its target is replaced, it is left in the old, empty")
         print("    namespace — running, answering nothing, with no error anywhere.")
     return rc
 

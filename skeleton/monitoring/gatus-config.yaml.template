@@ -112,9 +112,11 @@ endpoints:
       - "[STATUS] == 200"
       - "[BODY].status == ok"            # JSON field assertion
       - "[RESPONSE_TIME] < 3000"
+    # The two ts- steps are for a sidecar that shares the app's network (README, "Gotcha"): delete them
+    # from the text if this app has none.
     alerts:                              # ^…$ in the filter: a plain name also matches longer names
       - type: custom
-        description: "The automation platform fails its health check, so scheduled workflows may not be running. Most likely its container stopped. On its host run: docker ps -a --filter 'name=^<container>$' and, if it says Exited, run: docker start <container>. If it is running, read its last lines with docker logs --tail 50 <container>, or ask <owner>."
+        description: "The automation platform fails its health check, so scheduled workflows may not be running. Most likely its container stopped. On its host run: docker ps -a --filter 'name=^<container>$' and, if it says Exited, run: docker start <container>. Then, whether it had stopped or not, run: docker restart ts-<container>. If that gives an error, run in <stack folder>: docker compose up -d --force-recreate --no-deps <sidecar service>. If the app still fails, read its last lines with docker logs --tail 50 <container>, or ask <owner>."
 
   - name: Media server                   # e.g. Plex /identity (no auth, returns server id)
     group: Apps
