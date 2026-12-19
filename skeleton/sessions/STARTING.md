@@ -207,8 +207,10 @@ project's status file. **Then paste the `/rename …` line it ends its reply wit
 `/rename <machine>-backup-audit` or `/rename <machine>-all` — before the session takes any lock. A command
 cannot rename a session; only you can.
 
-**End it:** archive it in the app, which removes its working copy — so ask it to land or wrap up first.
-A session that is never archived leaves its working copy and branch behind (`git worktree list` shows them).
+**End it:** first ask it to land or wrap up, then archive it in the app. Archiving removed its working copy and
+branch the first time in the source fleet, but another time both were still there after the session had stopped,
+so check afterwards: `git worktree list` for the working copy, `git branch --list` for its branch. A session that
+is never archived leaves them behind too.
 Remove one only after checking it holds nothing unlanded (`git rev-list --count origin/main..HEAD` → 0) and
 nothing uncommitted — look at its ignored files too (`git status --short --ignored`).
 

@@ -3,6 +3,17 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-18 — sessions: archiving may leave the working copy behind
+
+`skeleton/sessions/STARTING.md`: corrected. It said archiving a server session in the app removes its working
+copy. In the source fleet it did the first time; another time the session's process stopped and its working
+copy and branch were still there two minutes later. It now says to land first, archive, then check with
+`git worktree list` and `git branch --list`, and to remove a leftover only after the checks the same paragraph
+already gives (nothing unlanded, nothing uncommitted, ignored files looked at).
+
+**Re-check your own repo:** run `git worktree list` and `git branch --list` in each repo whose server sessions
+you have archived; a working copy or branch left for a session that no longer exists was left behind.
+
 ## 2026-12-17 — index ignore file: a `!` may bring back what git ignores
 
 `skeleton/repo-index/indexignore.template`, and this repo's own `.graphifyignore`: corrected. Both said a `!`
@@ -20,7 +31,7 @@ reads every git-ignored file, and `guide/13-repo-comprehension.md` adds this to 
 your indexer's docs, and says to test the answers, since the docs may be wrong. This is also what lets issue
 tracking's setup step 4 (`!.issues/`) work.
 
-**To re-check your repo:** list the `!` lines in your index's ignore files (`grep -n '^!' .graphifyignore`,
+**Re-check your own repo:** list the `!` lines in your index's ignore files (`grep -n '^!' .graphifyignore`,
 and any `.graphifyignore` in a subfolder). For each path git also ignores (`git check-ignore -v <path>`), look
 at what your indexer reads under it: a `!` for a directory may have brought in every file there, a secret
 included. If you turned on your indexer's switch for reading git-ignored files, consider a targeted `!` line
