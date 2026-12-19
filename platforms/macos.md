@@ -204,6 +204,13 @@ Time Machine can back up to an SMB share on a NAS. What held up:
   three days. A laptop that is away and cannot be reached reads as unknown, never red. The server's
   own backups are not watched yet: on the server, reading the same file locally needs Full Disk
   Access.
+- **Is there a backup from today, and is it the same history?** `tmutil latestbackup` needs root and Full Disk
+  Access (`man tmutil`). Without them, read the latest and the oldest backup in System Settings → General → Time
+  Machine; an oldest backup from long ago means the history was not started over.
+- ⚠ **`totalBytes` in `tmutil status` is not what is left to copy.** The manual page doesn't describe `status`, so
+  this comes from watching one Mac: during an ordinary hourly backup the field was close to all the space in use on
+  the disk, and read as the amount to copy it looked like a new full backup. `Percent` is a fraction (`0.3` is
+  30%). `TimeRemaining` is an estimate, apparently in seconds, that moves up as well as down.
 - ⚠ **A quiet watcher is not a good report.** A temporary script written to follow the first backup
   failed with a shell error on every run on the laptop and reported nothing; the backup's state was
   read directly instead ([17 ·

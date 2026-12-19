@@ -190,7 +190,7 @@ line:
 
 ### What use has shown
 
-Weeks of sessions working side by side in the source fleet, with no formal pilot, showed four things:
+Weeks of sessions working side by side in the source fleet, with no formal pilot, showed:
 - **The overlaps were handled by the sessions, not by luck.**
   - Three sessions needed one machine within an hour. The second and third each asked every holder's
     permission for a second lock, and each answer carried the holder's state: mid-change, an hour or two
@@ -214,6 +214,10 @@ Weeks of sessions working side by side in the source fleet, with no formal pilot
   stopped a minute after starting; it ran again once the folder was removed from the app's list and the
   server restarted by hand. Before then the server had always been running first, so the conflict never
   showed. Ask what else starts at the same moment and wants the same thing.
+- **The second restart's surprise was not a session.** Every session came back and the server stayed up, but the
+  container engine had crashed, and a record of sessions says nothing about services. Check those first
+  ([`STARTING.md`](../skeleton/sessions/STARTING.md) part E). The record now lists each session's scheduled checks
+  too: one was still set to message a session that the restart had ended.
 - **A number set "for the pilot" outlives the pilot.** The server's limit of three, set to start small,
   was never revisited until the app refused a fourth session. A session started in its own terminal
   doesn't count against that limit.

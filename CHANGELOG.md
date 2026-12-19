@@ -3,6 +3,27 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-18 — after a restart, check the services first
+
+From the source fleet's second restart run from a record: every session came back, and the container engine had
+crashed.
+- `skeleton/sessions/STARTING.md`, part E. **After the restart,** check that your services are up before any
+  session's step, and read which alerts stay open once the machine itself is back; after an OS update, read back the
+  settings you chose; check each session's name; and set again only the scheduled checks that are missing, since a
+  resumed terminal session gets most of its own back, and a task set to message a session that has ended stays
+  switched on. **Before it,** leave out sessions on your other machines, and ask each session for its scheduled
+  checks and its conversation ID: the record's resume lines now use the ID, because a generated title can change.
+- `guide/09-runtimes.md`: an open container app is not a running engine, and a restart policy cannot start one. A
+  pointer in `guide/examples/C7-container-runtime-stack.md`.
+- `platforms/macos.md`, Time Machine: how to tell whether today's backup is there, and why `totalBytes` in `tmutil
+  status` is not the amount left to copy.
+- `guide/16-multinode.md`: what the second restart showed.
+
+**Re-check your own repo:** put a check of your services before any session's step in your own restart steps; if you
+keep a restart record, change its resume lines to conversation IDs and add the scheduled checks; look at your
+scheduled tasks for one that still messages an ended session; and stop reading `totalBytes` as a backup's size in
+any script.
+
 ## 2026-12-18 — sessions: archiving may leave the working copy behind
 
 `skeleton/sessions/STARTING.md`: corrected. It said archiving a server session in the app removes its working

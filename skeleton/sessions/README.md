@@ -20,7 +20,7 @@ on a different project. With one session per repo, principle 12's default
 | [`STARTING.md`](STARTING.md) | **For you and your sessions:** how to start, resume and end each kind of session — the general session, a project session, a new project — with examples |
 | [`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md) | What the lock helper must do and refuse, and the tests that prove it — for your session to build |
 | [`session-server`](session-server) · [`session-projects`](session-projects) · [`project/`](project/SKILL.md) | *Optional:* starting sessions from the Claude app — a starter for Claude Code's Remote Control server, a project lister, and the `/project` command that records a session's project and gives you its `/rename` line ([`STARTING.md`](STARTING.md) part D); with [`tests/`](tests/test_session_tools.py) |
-| [`session-server.plist.template`](session-server.plist.template) | *Optional, macOS:* the session server started at login, for a machine you restart ([`STARTING.md`](STARTING.md) part E). Its shape and command are checked by the tests; the source fleet's own login item ran once |
+| [`session-server.plist.template`](session-server.plist.template) | *Optional, macOS:* the session server started at login, for a machine you restart ([`STARTING.md`](STARTING.md) part E). Its shape and command are checked by the tests; the source fleet's own login item has started the server at both restarts since it was added |
 | [`../status/`](../status/README.md) | The status file every project gets — a prerequisite |
 
 ---

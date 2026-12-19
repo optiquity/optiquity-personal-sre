@@ -84,6 +84,8 @@ on-demand) recorded as *unavoidable* (a genuine role difference), per
 - **Watch the role divergence stays intentional** — the `server`-always-on / `workstation`-on-demand
   split is recorded; if a third node appears, decide its role's behavior explicitly rather than
   copying whichever was handy.
+- **Start-at-login is not proof that it started.** After a reboot, ask the engine, not the app
+  ([09 · Runtimes](../09-runtimes.md#owning-it--the-runtime-is-itself-a-stateful-dependency)).
 - **Persistent volumes are state** — reproducible compose ≠ backed-up data.
 - **An image that installs its app into a volume upgrades it only once.** Some images copy the app's
   code into a persistent volume on first start and never touch it again. A newer image tag then runs

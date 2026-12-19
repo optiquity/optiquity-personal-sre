@@ -110,6 +110,20 @@ One fleet hit this twice in one afternoon, the second time after the first had b
   evidence. It is the same rule as for a deployment ([17 · Monitoring](17-monitoring.md), "Liveness
   is not completion").
 
+⚠ **An open app is not a running engine.** A desktop runtime is two things: the app you see, and the engine
+that runs the containers. In the source fleet the engine crashed at login after an OS update, while the machine
+was still very busy starting everything else (the likely cause, not proven). The app stayed open and did not start
+it again. A first look saw the app running and went no further, and every container was down until a session ran the
+runtime's start command; that one start brought them all back. A restart policy cannot start the engine, because the
+engine is what carries it out. It still decides which containers return once the engine runs: in Docker, `always`
+ones, and `unless-stopped` ones that had not been stopped, but not `on-failure` ones.
+
+- **After a reboot, ask the engine**: the runtime's own status command, or `docker ps -a`, which has no list to
+  give without one. Look in that list for anything stopped that should be up.
+- **Have another machine request one real address** on a schedule ([17 · Monitoring](17-monitoring.md)). A check
+  that runs in a container on the same engine goes down with it.
+- ⛏ TODO: starting a crashed engine again with nobody there. The source fleet has not settled how.
+
 ⚠ **Don't let the runtime update itself under you.** Desktop runtimes in particular like to
 auto-update. An update that changes the embedded VM, the network stack, or compose semantics will
 break running services at a moment you did not choose. Turn it off, and let the noticing be

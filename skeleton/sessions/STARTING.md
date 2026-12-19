@@ -245,7 +245,8 @@ An OS update, a planned power cut, a hang: any restart stops every session on th
 comes back as the same conversation; a server session does not (part D). So nobody has to remember which
 sessions were running, or how each was started, keep a **restart record**: one file in git, written before
 the restart and read first after it. In git, it survives a failed update, is in every new working copy, and
-can be read on a phone.
+can be read on a phone. (No record, after a crash? `claude --resume` lists the saved conversations, and Ctrl+A
+there shows every project on the machine.)
 
 **The record** (for example `docs/sessions/PAUSED.md`):
 
@@ -254,10 +255,11 @@ state:   paused                      (after everything is back: none paused)
 since:   <date and time>
 reason:  <an OS update, …>
 | # | Session          | Repo · project             | Ran as                     | Bring it back                                                  |
-| 1 | general          | this repo · general        | terminal, main folder      | cd <repo> && claude --resume general --remote-control general  |
-| 2 | backup           | this repo · backup-audit   | terminal, own working copy | cd <repo> && claude --worktree backup-audit --resume backup --remote-control backup |
+| 1 | general          | this repo · general        | terminal, main folder      | cd <repo> && claude --resume <conversation ID> --remote-control general |
+| 2 | backup           | this repo · backup-audit   | terminal, own working copy | cd <repo> && claude --worktree backup-audit --resume <conversation ID> --remote-control backup |
 | 3 | <machine>-garden | this repo · garden-sensors | server (from the app)      | app → this server → /project garden-sensors → /rename …        |
-| 4 | <machine>-site   | another repo               | terminal                   | cd <that repo> && claude --resume <machine>-site --remote-control <machine>-site |
+| 4 | <machine>-site   | another repo               | terminal                   | cd <that repo> && claude --resume <conversation ID> --remote-control <machine>-site |
+Scheduled checks to confirm: <session> — <what, when>
 Old server working copies to remove once every session is back: …
 ```
 
@@ -265,11 +267,17 @@ Old server working copies to remove once every session is back: …
 
 1. **List the live sessions from where they run, not from their names.** Compare three lists: the sessions'
    [peer list](../peer-messaging/PEER-MESSAGING.md), the running `claude` processes with their folders (`ps`,
-   `lsof`), and `git worktree list`. Write anything that shows in one list and not the others into the record.
-   In the source fleet, a list made from session names was wrong.
+   `lsof`), and `git worktree list`. The peer list can also show sessions on your other machines: ask any you don't
+   recognise where it runs, and leave those out. Then write anything that still shows in one list and not the
+   others into the record. In the source fleet, a list made from session names was wrong.
 2. **Each session lands its work and releases its locks.** Check each against git (nothing unpushed,
    nothing uncommitted) and the lock list, not against its reply. Work a session keeps unlanded on purpose
    goes into the record with where it is, so its old working copy is kept until it has been copied.
+   Ask each session for two more things the record needs: **the checks it has scheduled**, since not all of them
+   come back (step 5 after the restart), and, from a terminal session, **its conversation ID**, which it reads with
+   `echo $CLAUDE_CODE_SESSION_ID`. `--resume` takes a name too, but a session started without one has only a
+   generated title, which can change, and a name two sessions share opens a list instead of resuming. Ask for the ID
+   last: `/clear` starts a new conversation, with a new one.
 3. **Check what else starts at login and could take the server's folder.** The Claude desktop app serves the
    folders on its own Remote Control list. In the source fleet it had added the repo's folder there by itself,
    apparently when that folder was trusted for Claude Code (seen once). The app opens at login too; holding the
@@ -277,8 +285,9 @@ Old server working copies to remove once every session is back: …
    served by the Claude app on this device"*). Remove the folder from the app's list (Settings → Claude Code →
    Remote Control → Remove folder). The source fleet also checks that list in every scheduled health check,
    because an unplanned restart is exactly when nobody runs this step.
-4. **Before an OS update, make sure the last backup succeeded today.** Quit any app that holds a database
-   from its own menu, so it closes cleanly.
+4. **Before an OS update, make sure the last backup succeeded today** (on a Mac,
+   [what to read, and what not to](../../platforms/macos.md#backing-up-a-mac-to-a-nas-time-machine)). Quit any app
+   that holds a database from its own menu, so it closes cleanly.
 5. **Land the record** with `state: paused`. Sessions need no closing; the restart ends them.
 
 **After the restart:**
@@ -289,20 +298,39 @@ Old server working copies to remove once every session is back: …
 2. **Start the general session from the record's first line** (or let the optional login item below start it).
    It reads the record before anything else (the rule sentence, README step 7) and gives you the steps, one
    session at a time.
-3. **Check the server is running** (its process, in the main folder) before bringing back any server session. If
+3. **Check that your services are really up, before any session's step.**
+   - **Ask what does the serving, not the app around it:** for containers, the engine's own status and `docker ps -a`,
+     then one real address. An open container app proves nothing
+     ([09 · Runtimes](../../guide/09-runtimes.md#owning-it--the-runtime-is-itself-a-stateful-dependency)). If the
+     engine doesn't answer, start it with the runtime's own command, on your go, and ask again.
+   - **Read which alerts are still open.** The first ones arrive with the shutdown and look like the restart you
+     planned. Once the machine's own alert clears, treat any other that is still open after its next check as a
+     fault until it is explained. In the source fleet the alerts for a crashed container engine were mailed, and
+     nobody acted on them; a session looking found it.
+   - **After an OS update, read back the settings you chose.** One that had been turned off was on again, and a
+     [settings check](../../guide/17-monitoring.md#settings-the-platform-owns) caught it.
+4. **Check the server is running** (its process, in the main folder) before bringing back any server session. If
    it is not, start it: `launchctl kickstart gui/$(id -u)/<its label>` for the login item below, or
    `session-server` in a terminal. The login item writes to `~/Library/Logs/session-server.log`; read it if the
    server will not stay up. Check again a few minutes later: in the source fleet the server started and then
    stopped a minute after (step 3 before the restart).
-4. **Bring each session back by its line.** A terminal session by name, with remote access on:
-   `claude --resume <name> --remote-control <name>`, or for one in its own working copy, from the repo folder,
-   `claude --worktree <folder> --resume <name> --remote-control <name>`. Never `--continue`. `--continue` opens
-   whichever conversation was used last in that folder, and another session's conversation can be stored under
-   the same folder. A server session comes back as a fresh one: open it in the app, choose its project, and it
+5. **Bring each session back by its line.** A terminal session by its conversation ID, with remote access on:
+   `claude --resume <conversation ID> --remote-control <name>`, or for one in its own working copy, from the repo
+   folder, `claude --worktree <folder> --resume <conversation ID> --remote-control <name>`. Never `--continue`: it
+   opens whichever conversation was used last in that folder, and another session's conversation can be stored
+   under the same folder. A server session comes back as a fresh one: open it in the app, choose its project, and it
    resumes from its project's status file. If the app says the machine is "no longer available", see the last
-   caution in [part D](#d--from-the-claude-app-through-the-session-server).
-5. **Remove the old server working copies** only after the checks under *End it* in part D.
-6. **Set the record back to `none paused`** and land it. A record left at `paused` misleads the next restart.
+   caution in [part D](#d--from-the-claude-app-through-the-session-server). Then, for each session, the general one included:
+   - **Check its name** in the peer list before it takes a lock, which records that name. A session opened from the app
+     starts under a generated one. If the name is wrong, type `/rename <name>`.
+   - **Set again only the scheduled checks that are missing.** A resumed terminal session gets its own back, except
+     expired ones, one-offs whose time has passed, self-paced loops, and background commands or monitors (Claude
+     Code's documentation, late 2026), so have it list them first. A server session is a new conversation and has none. And a scheduled task kept in your Claude account,
+     set to message one particular session, stays switched on after that session has ended. In the source fleet a
+     daily check did. The new session had no way to move it, so it made the same one again, read back which
+     session that one messages, and switched the old one off.
+6. **Remove the old server working copies** only after the checks under *End it* in part D.
+7. **Set the record back to `none paused`** and land it. A record left at `paused` misleads the next restart.
 
 **The server at login, not by hand.** [`session-server.plist.template`](session-server.plist.template) is a
 macOS login item for `session-server`: started once at each login, never restarted by launchd. KeepAlive is left
@@ -316,13 +344,16 @@ it stopped: `launchctl kickstart gui/$(id -u)/<its label>`; stop it, and the ses
 fleet.
 
 **The general session back by itself (optional).** A second login item can open a terminal window that runs
-the general session's resume command. Terminals differ here: some can be started from the command line only
+the general session's resume command, by name here: a login item stays the same, and the conversation's ID does
+not (`/clear`). Terminals differ here: some can be started from the command line only
 through `open -na <Terminal>.app --args …`. Read your terminal's help, and check that the window it opens has
 your `PATH`. A terminal that updates itself can close that window, and nothing reopens it before the next
 login.
 
-*Done once in the source fleet, for an OS update. Both login items started by themselves; the server then
-stopped, because the desktop app had taken its folder, and ran again once the folder was removed and the
-server restarted by hand (step 3 before the restart came from it). Every session came back, one by a
-different route on purpose. The network wait is proven by the tests here, not yet by a slow network at
-login: the network was already up.*
+*Done twice in the source fleet, both for OS updates. Every session came back: terminal ones as the same
+conversation, server ones as fresh ones, and one, the first time, by a different route on purpose. The first time,
+both login items started by themselves, and the server then stopped, because the desktop app had taken its folder;
+it ran again once the folder was removed and the server restarted by hand (step 3 before the restart came from it).
+The second time the server stayed up, the terminal sessions came back by conversation ID, and the container engine
+had crashed (step 3 after the restart came from it). The network wait is proven by the tests here, not yet by a
+slow network at login.*
