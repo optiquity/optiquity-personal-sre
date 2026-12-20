@@ -3,6 +3,23 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-20 — public websites: four ways to pass every check and still be wrong (E17)
+
+Text only (`guide/examples/E17-public-websites.md`); no tool changed.
+- **§4:** a "keep for a year" rule that matches only the path also marks the 404 for a missing file, and the CDN
+  stores it. Make the rule require that the file exists.
+- **§4:** your private network's name can be in the source of your public pages. Search the built output before
+  each publish.
+- **§4:** a form that mails the account it signs in with: accepted, logged as sent and, with
+  Gmail in one test, not in the inbox.
+- **§5:** a limit per visitor that trusts the first `X-Forwarded-For` entry counts an address the visitor
+  writes. Corrected with it: the spam example said its load came from many addresses, which its log never
+  showed.
+
+**Re-check your own sites:** ask for a new made-up file name under your hashed assets (the 404 must not say a
+year); search your public pages for your private network's name; check that your form delivers to a different
+account from the one it sends from; and see which address your visitor limit counts.
+
 ## 2026-12-20 — issue tracking 0.1.0004: the monthly review covers everything no earlier review did
 
 `issue-tracking/` is now version 0.1.0004. The monthly review's issue opens at the start of a month and asked

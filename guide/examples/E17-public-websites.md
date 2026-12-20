@@ -12,7 +12,8 @@ several ways this fails **silently**.
 
 **Status: built and verified.** Every step below was executed end to end, including the parts that
 went wrong — except the scheduled real-browser test of the contact form, which is marked as designed
-but not yet built, and one fix marked ⛏ below. The traps are marked ⚠ and are the reason this document is longer than the plan was.
+but not yet built; the private-name check in § 4 and the visitor-limit test in § 5, which as printed here
+have run only in tests; and one fix marked ⛏ below. The traps are marked ⚠ and are the reason this document is longer than the plan was.
 
 ---
 
@@ -251,7 +252,39 @@ correct and the CDN is serving a cached failure (`cf-cache-status: HIT`, a multi
 cache-busting query string returns 200 immediately, which is the tell.
 
 **A fix is not complete until the cache is purged**, and this is invisible from the origin. Any deploy
-that changes static assets needs a purge.
+that changes a static file without changing its name needs a purge.
+
+⚠ **A long caching rule can make it a year.** Files whose names change with their content can safely say
+"keep for a year". Say it only for a folder where every file has a hash in its name: a browser keeps anything
+else there for a year too. And a rule that matches only the path says it on the 404 for a missing file: in the
+source fleet the CDN stored that 404 and answered later requests with it. That can hide a file that was
+asked for just before it was published, or one that an older build brings back.
+
+Make the rule ask that the file exists. In Caddy, all the conditions inside one named matcher must hold, and a bare
+[`file`](https://caddyserver.com/docs/caddyfile/matchers#file) means "the requested file exists", looking
+under `root` (the directive at the same level as these lines, not one inside a `file_server` or `handle`
+block of its own):
+
+```
+@hashed {
+  path_regexp hashed ^/assets/.+\.(js|css|woff2?)$
+  file
+}
+header @hashed Cache-Control "public, max-age=31536000, immutable"
+```
+
+Then test a made-up name as well as a real one. Use a new made-up name each time: before the fix, the test
+itself stores a year-long 404 under the name it asks for.
+
+```sh
+curl -sI "https://<domain>/assets/no-such-file-$(date +%s).js" | grep -iE '^(HTTP|cache-control|cf-cache-status)'
+```
+
+The real file must say a year, and the 404 must not. With no caching header from your server, Cloudflare
+[keeps a 404 for three minutes](https://developers.cloudflare.com/cache/how-to/configure-cache-status-code/)
+and may tell browsers a few hours. A 404 stored before the fix can stay at the CDN for up to a year unless
+you purge it. A purge does not reach the copies in visitors' browsers: if a real file was caught this way,
+publish it under a new name.
 
 ### ⚠ The CDN can change your pages after they leave your server
 
@@ -333,6 +366,37 @@ A CMS generates absolute links — canonical, `og:url`, RSS, images, embedded AP
 configured URL**. If it still names the mesh hostname after going public, every one of those links
 is unreachable for visitors. **Invisible from inside the mesh**, where the hostname resolves fine.
 
+### ⚠ Your private network's name can be in your public pages
+
+Nothing breaks, so nothing tells you. One easy way in is any settings file that names a site's private
+address and is built into its pages. The name tells a reader how you reach your machines, and two sites that
+carry the same one can be seen to share an owner.
+
+- **List only the public names** in such a file, and have the page treat any other host as private: no
+  analytics, for example.
+- **Refuse it at publish.** Search the built output, not the source. `<mesh-domain>` is the part that all
+  your machines' private addresses end in, not one machine's full name:
+
+  ```sh
+  #!/bin/sh
+  # name-check.sh <built-folder>
+  rc=0
+  grep -rliF '<mesh-domain>' "${1:?built folder missing}/" || rc=$?
+  test "$rc" -eq 1
+  ```
+
+  It prints each file that names the network, and fails. It also fails when the folder is missing or `grep`
+  can't read something, because only `grep`'s answer `1` means "searched, not found". Try it once on a folder
+  that holds the name: it must refuse. Keep it on the platform side and register it as the site's production
+  check ([§ 7](#when-each-site-has-its-own-session)), which passes it the built folder. A site that already
+  has a check needs one small script that runs both, giving each the folder: only the end of the registered
+  command gets it.
+- **Search the CMS's pages too.** They are not in the built folder: fetch the home page, a post and the feed
+  from the public address, and search those.
+- **Keep secrets out of machine names anyway.** A machine with a public HTTPS certificate has its full name
+  in the public certificate logs, as [Tailscale's own guide](https://tailscale.com/kb/1153/enabling-https)
+  warns. The check does not hide the network; it keeps your sites from pointing at it.
+
 ### ⚠ A form that breaks in the browser sends your servers nothing
 
 A contact form was completely broken in production for fifteen days. A script error fired on
@@ -359,6 +423,20 @@ logs and every server-side check saw nothing, because nothing arrived.
 - **A clean lint run doesn't prove the page works.** The linter in use missed the undefined name.
   That was shown by planting one, and it still reported nothing
   ([17 · Monitoring](../17-monitoring.md), "Prove each test").
+
+### ⚠ A form's mail can be accepted and never seen
+
+A form mailed the same account it signed in with, at a `+tag` address. The mail server accepted the message
+and the form logged `sent`, but with Gmail, in the one test made, it appeared only under *Sent*, never in the
+inbox. Every check that stops at "accepted" passes.
+
+- **Send from one account and deliver to another.** A `+tag` address of the sending account is still that
+  account.
+- **Have a person look in the inbox once,** and press *Reply*: it must go to the visitor, not back to you. Put
+  the visitor's address in `Reply-To`, never in `From`: mail that claims to come from their domain can fail
+  its sender checks.
+- **Watch for failed sends.** The program had always written a line when a send failed, and for months nothing
+  read that log. Alert on that line.
 
 ---
 
@@ -392,9 +470,19 @@ could have reached them. Measure first, from your own logs:
 - **How many submissions arrive, and how many trip each defence you already have.**
 - **Whether a silent defence works at all.** A honeypot that discards quietly answers "success"
   whether it caught something or not, so test it from the logs, not from its responses.
-- **Whether the load comes from a few addresses or many,** before tightening per-address limits.
-  Here none had hit the existing limit: the load was spread across many addresses, and a lower cap
-  would have punished real visitors first.
+- **Whether the load comes from a few addresses or many,** before tightening per-address limits. Here
+  none had hit the existing limit, which was first read as "many addresses". It did not show that: the
+  limit trusted an address the sender could write, and the log kept none.
+- **Whether the limit counts an address the visitor can't choose.** A proxy that adds to
+  `X-Forwarded-For` keeps whatever the visitor wrote in front, so a limit on the first entry is dodged by
+  sending a new made-up address each time. Use the header your own proxy sets, such as Cloudflare's
+  `CF-Connecting-IP` ([its docs](https://developers.cloudflare.com/fundamentals/reference/http-headers/)),
+  and only when strangers can reach the program no other way, as with a tunnel. Refuse a request without that
+  header, or believe another header only at an entrance strangers can't reach, such as your private hostname.
+- **Whether it stops one visitor, and not all of them.** On a staging copy behind the same CDN and tunnel,
+  send more requests than the limit allows, each with a different made-up `X-Forwarded-For`, and expect to be
+  stopped. Then send one from another connection, such as a phone off your Wi-Fi: if it is stopped too, the
+  limit counts every visitor as one.
 
 ---
 
