@@ -155,7 +155,8 @@ An automation that keeps one service an exact copy of another creates, changes a
 place you don't control, with no person approving each run. That makes it an exception to the warning
 above about acting without a human gate, and it is acceptable only with the safeguards below: a
 person approves the first writing run, every write is guarded and re-checked, and a suspicious read
-stops all deletes. The source fleet runs one, a script on a schedule; these held up:
+stops all deletes. The source fleet runs one, a script on a schedule; the note at the end
+says what is proven:
 
 - **The first run only reports.** Run it check-only: it matches what the target already holds to
   the source and lists what it would create, change and delete, and a person reads that report before
@@ -168,14 +169,33 @@ stops all deletes. The source fleet runs one, a script on a schedule; these held
   fleet this guard caught a field the target adds by itself to one kind of item, missing from the
   schema documentation for it. After the writes, re-read the target and compare it with the source
   as read at the start of the run: a write call's success reply may mean only that the request was
-  accepted. Items that still differ raise a "did not stick" alert and stay on a skipped list until a
-  person looks.
+  accepted. What still differs raises a "did not stick" alert, and is skipped until the two sides agree
+  or the source's value changes.
+- **Skip the one difference that did not stick, never the whole item.** Skipping the item also holds back
+  every later edit to it. Remember the item, the field and the value that was sent, so that a new value in
+  the source is tried again. End a skip once a fresh read shows that the two sides agree, and count the
+  skips in the run's summary line: `ok, 1 write` was read as clean when an item had just been frozen.
 - **An implausible read holds every delete.** If the source suddenly returns nothing, or a record
   that held items suddenly holds none, while the mirror's own record of what it copied says they
   exist, delete nothing, whatever any no-wait option says, and send mail.
 - **Compare content, never timestamps.** A target may move its own last-modified stamp with no
   change of content. This one did, and a check built on the stamp raised a false alarm in a test,
   until the test compared content.
+- **Compare what the target works out for itself, not only what you sent**, such as a map position from an
+  address. In the source fleet the target held exactly the text it was sent and placed it in the wrong city,
+  and the mirror reported "in sync". If both services return the derived value, compare it, with a tolerance,
+  and look twice: it may arrive some seconds after the write. A run that could compare nothing must say so,
+  not "0 wrong". Where a fuller text would put it right, send that and re-read. If it helped, count it as
+  equal while it begins with the source's text and the derived value is right, or the next run undoes it. If
+  not, put the original back and alert.
+- **Leave live values to each side.** A service that tracks an item live (a delivery, say) writes its
+  estimates into the same fields a person fills in. Sent on to a target that tracks the item too, they don't
+  stick. Where the source keeps the planned value beside the live one, send the planned one. And:
+  - Once the target tracks the item, leave its times alone while they are close to the planned ones. Further
+    off is a real move, and is sent. The source fleet's limit is half a day; choose yours by what counts as a
+    real move.
+  - Once either service tracks it, don't count the other details that tracking fills in as differences, and
+    in a replace send the target's own values back, or the guard above refuses the write.
 - **Prove each kind of item with a create, a replace and a delete.** A replace is a different
   request from a create: it sends back an item the target has already stored, along with whatever
   the target added to it. So a kind only ever created is not proven. Include test data with the
@@ -210,23 +230,30 @@ stops all deletes. The source fleet runs one, a script on a schedule; these held
   still renew. Put every command that may renew under the lock, not just the run that writes. Use a
   lock the kernel releases when the process dies (`flock`), not a file whose presence means busy
   ([above](#serialising-a-pipeline-without-lock-files)).
+- **Write down what the pilot did not cover.** This one ran clean for three days without meeting
+  the one case in which both services change the same item by themselves. The first time it did, it raised a
+  "did not stick" alert. Next to "ran clean", name the kinds of item and the periods it never met.
 - **Count missed runs in scheduled runs, not hours.** A mirror that runs only inside a daily window
   has a long gap every night, so a fixed "no success for N hours" alarm either misfires overnight or
   is slow by day. Alarm when a set number of scheduled runs (three, in the source fleet) pass
   without a success, and raise it from a different program than the mirror ([17 ·
   Monitoring](17-monitoring.md)).
 
-*Running in the source fleet; a three-day pilot ran clean. Proven against the real target: a create, a
-replace and a delete of every kind of item, on a made-up test record; the delete hold itself, on that
-test record; the "did not stick" alert, which fired for real; and the copying of saved web links, first
-on that test record (added, changed, moved, removed and re-added, each step re-read with nothing left),
-then in their first real run, whose one write its own re-read and a separate check-only run both found
-complete. The failure, recovery and stale-run alerts were each proven by an induced failure (the
-stale-run one under an hours threshold, before it moved to counting scheduled runs; the pilot then
-showed the count raises no false alarm across the nightly gaps). The delete hold's mail, and the mails
-for the first file, for unreadable documents and for a run that needs its owner, have each been
-delivered once through the real mail path as a marked test copy; what sends them on a real event, and
-the scheduled-run alarm firing, are proven by tests only. File copying is not built: the mirrored
+*Running in the source fleet; a three-day pilot ran clean, without meeting a live-tracked item. Proven
+against the real target: a create, a replace and a delete of every kind of item, on a made-up test
+record; the delete hold itself, on that test record; the "did not stick" alert, which fired for real;
+and the copying of saved web links, first on that test record (added, changed, moved, removed and
+re-added, each step re-read with nothing left), then in their first real run, whose one write its own
+re-read and a separate check-only run both found complete. The rules for skips, derived values and
+live values came later. With them, ordinary runs have put a wrongly placed address right and left a
+live-tracked item alone, with no alert; skipping a single difference, putting the original text back, and
+a change of plan while an item is tracked are proven by tests only. The failure, recovery and
+stale-run alerts were each proven by an induced failure (the stale-run one under an hours threshold,
+before it moved to counting scheduled runs; the pilot then showed the count raises no false alarm
+across the nightly gaps). The delete hold's mail, and the mails for the first file, for unreadable
+documents and for a run that needs its owner, have each been delivered once through the real mail path
+as a marked test copy; what sends them on a real event, the scheduled-run alarm firing, and the mail
+for a run that could compare nothing are proven by tests only. File copying is not built: the mirrored
 records hold no file yet.*
 
 ## Long-running agent services

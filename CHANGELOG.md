@@ -3,6 +3,20 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-20 — a one-way mirror: four more lessons
+
+Text only (`guide/14-automation.md`, *A one-way mirror into another service*); no tool changed.
+- **Skip the one difference that did not stick, never the whole item.** This corrects the guard's own bullet,
+  which said the item stays on the skipped list: later edits to it are then held back as well.
+- **Compare what the target works out for itself**, such as a map position from an address: "in sync" can hide
+  a wrong place.
+- **Leave live values to each side**: mirror the planned value, not a live estimate.
+- **Write down what the pilot did not cover.**
+- **The closing status note** now says which of these are proven on the real target and which only in tests.
+
+**Re-check your own mirrors:** what does yours skip after a change that did not stick, and for how long? Does it
+check where the target placed an address?
+
 ## 2026-12-20 — public websites: four ways to pass every check and still be wrong (E17)
 
 Text only (`guide/examples/E17-public-websites.md`); no tool changed.
