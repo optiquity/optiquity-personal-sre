@@ -3,7 +3,7 @@
 ```
 status:           draft | agreed | superseded
 design-version:   1          # THIS document's version — bump on a MAJOR change only (D9)
-template-version: 1.10       # which template version it was written against
+template-version: 1.11       # which template version it was written against
 form:             short
 opened:           <YYYY-MM-DD>
 agreed:           <YYYY-MM-DD or em-dash>
@@ -44,6 +44,9 @@ not just a count or a summary?** What is really there is a constraint too.
 test you ran? A prediction is not an observation.
 **And was each fact observed where the work will run:** on that machine, with the program, launcher and settings
 the job really uses? Output from your own terminal is not evidence of what a scheduled job sees.
+
+**For every value this work writes into another system:** what does that system, or the source, change or work out
+by itself, and when? How would we see it go wrong? Matching text does not prove a correct result.
 
 **If it calls an outside service, what do that service's terms say about this use, and when did they last
 change?**

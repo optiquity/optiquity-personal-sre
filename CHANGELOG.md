@@ -3,6 +3,21 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-20 — design templates 1.11: what does the other system change or work out by itself?
+
+`skeleton/design/TEMPLATE-SHORT.md`, `TEMPLATE-LONG.md` and `RULES.md`; text only. One new question in the
+constraints section, the same words in both forms:
+- *"For every value this work writes into another system: what does that system, or the source, change or work out
+  by itself, and when? How would we see it go wrong? Matching text does not prove a correct result."*
+
+It comes from two failures of one program that copies a service into another; the rules they led to are in
+[14 · Automation](guide/14-automation.md), *A one-way mirror into another service*.
+
+**If you copied the templates,** first take any versions you missed (the revision log in `skeleton/design/RULES.md`
+lists them). Then add the question to the constraints section, just before the one about an outside service's terms,
+copy the 1.11 row into your `RULES.md`, and set `template-version` to 1.11. Documents already written keep the version
+they were written against; re-check any open design that writes into another system.
+
 ## 2026-12-20 — a one-way mirror: four more lessons
 
 Text only (`guide/14-automation.md`, *A one-way mirror into another service*); no tool changed.
