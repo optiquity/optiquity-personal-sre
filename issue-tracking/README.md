@@ -1,4 +1,4 @@
-# Issue tracking in GitHub Issues — setup, version 0.1.0003
+# Issue tracking in GitHub Issues — setup, version 0.1.0004
 
 **For an AI session (or a person) working in one GitHub repo, whose owner has asked it to set up issue
 tracking.** It sets up one standard way to track work in GitHub Issues — the same labels, issue forms, rules
@@ -64,7 +64,7 @@ Ask the owner the current release's version and create its milestone the same wa
 **3. Add this paragraph** to each of `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` the repo has (create
 `CLAUDE.md` if it has none):
 
-> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0003). Read it before you
+> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0004). Read it before you
 > open, change, claim or close an issue. At the start of each session, refresh the read-only local copy of the
 > issues with `[ -d .issues/.sync ] || gh-issue-sync init; gh-issue-sync pull --all --force`; if it fails, tell
 > the user what section 13 of that file says to do.
@@ -100,10 +100,14 @@ the owner to limit who can open issues to collaborators, in the repo's settings 
 Copy the newer `.github/` files over the old ones — keeping the repo's own lines at the end of
 `periodic-tasks.txt` — and run step 2's label commands again. Then replace the step 3 paragraph in `CLAUDE.md`,
 `AGENTS.md` and `GEMINI.md` with the current one, run step 4, and commit and push with the owner's approval.
-Every version only adds: a repo not yet updated keeps working as it was.
+A repo not yet updated keeps working as it was.
 
-**What each version added:**
+**What each version changed:**
 - **0.1.0002** — the read-only local copy of the issues: step 4, the paragraph's last sentence, and section 13
   of `ISSUES.md`.
 - **0.1.0003** — graphify reads every issue in the local copy, and a session checks that it does: two lines and
   their explanation in step 4, and one point in section 13 of `ISSUES.md`.
+- **0.1.0004** — the monthly review covers everything no earlier review listed, not only the current month: its
+  line in `periodic-tasks.txt` and its point in section 9 of `ISSUES.md`. Replace the old line; with both, two
+  reviews open each month. If a review issue is already open, replace its Goal with the new line's text and add
+  a comment saying the standard changed (section 5 of `ISSUES.md`).

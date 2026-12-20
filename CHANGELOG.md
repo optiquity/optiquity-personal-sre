@@ -3,6 +3,20 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-20 — issue tracking 0.1.0004: the monthly review covers everything no earlier review did
+
+`issue-tracking/` is now version 0.1.0004. The monthly review's issue opens at the start of a month and asked
+for "this month's" postmortems: worked on that day, it would find none, and the month just ended would never be
+read. It now covers every postmortem, and every `regression` issue, open or closed, that no earlier review's
+closing comment lists, and lists its own; with none, it says so and closes. The change is the review's line in
+`.github/periodic-tasks.txt` and its point in section 9 of the rules (`.github/ISSUES.md`); every other file
+copied into a repo changes only its version number. The task keeps its name, so updating opens no second issue
+for the month.
+
+**Re-check your own repo:** follow the setup folder's "Updating to a newer version", from any earlier version.
+If you have a scheduled task of your own that reads "this week's" or "this month's" records, check which day it
+runs: at the start of a period there is nothing in it yet.
+
 ## 2026-12-19 — a crashed container engine, started again with nobody there
 
 `guide/09-runtimes.md`: a first answer to the chapter's open question (its ⛏ TODO): the rules for a

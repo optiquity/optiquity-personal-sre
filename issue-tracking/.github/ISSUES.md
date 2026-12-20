@@ -1,5 +1,5 @@
-<!-- issue-tracking standard version 0.1.0003 — copied from the setup folder; change it only by changing the standard (§12). -->
-# How this repo tracks work in GitHub Issues — standard version 0.1.0003
+<!-- issue-tracking standard version 0.1.0004 — copied from the setup folder; change it only by changing the standard (§12). -->
+# How this repo tracks work in GitHub Issues — standard version 0.1.0004
 
 This repo tracks its work in GitHub Issues by one standard, the same in every repo that uses it.
 **Read this file before you open, change, claim or close an issue.**
@@ -142,8 +142,12 @@ owner's.**
   is due, labelled `periodic`, `type: task`, `status: planned`.
 - **Work it like any other issue** and close it with the result. Anything that needs a decision goes to the
   owner.
-- **The monthly review:** that month's postmortems and `regression` issues, summarised for the owner with any
-  proposed changes. Nothing changes without the owner's yes.
+- **The monthly review** covers every postmortem, and every `regression` issue, open or closed, that no earlier
+  monthly review's closing comment lists, whatever month it is from. If no earlier comment lists any, it covers
+  them all. If an older review issue is still open, do that one first. Summarise them for the owner with any
+  proposed changes, and list the ones covered in the closing comment (issues by number, postmortems by file
+  name), so the next review can tell what is new. If there are none, say so there and close the issue. Nothing
+  changes without the owner's yes.
 - ⚠ GitHub stops scheduled jobs in a **public** repo after 60 days with no repository activity; its
   documentation does not say whether it warns anyone. If a month passes with no periodic issue, turn the job
   back on in the repo's Actions tab.
