@@ -1,13 +1,13 @@
-<!-- issue-tracking standard version 0.1.0004 — copied from the setup folder; change it only by changing the standard (§12). -->
-# How this repo tracks work in GitHub Issues — standard version 0.1.0004
+<!-- issue-tracking standard version 0.1.0005 — copied from the setup folder; change it only by changing the standard (§12). -->
+# How this repo tracks work in GitHub Issues — standard version 0.1.0005
 
 This repo tracks its work in GitHub Issues by one standard, the same in every repo that uses it.
 **Read this file before you open, change, claim or close an issue.**
 
 ## 1. What goes where
 
-- **An issue holds:** a goal, what "done" means, its release, its blockers, the stages it needs, links to its
-  files, and — in its comments — the record of the work.
+- **An issue holds:** a goal, what "done" means, its release and priority, its blockers, the stages it needs,
+  links to its files, and — in its comments — the record of the work.
 - **Designs, plans, specs and long notes are files in the repo**, linked from the issue. Never paste a design
   into an issue. A plan that covers several issues is one file, linked from each.
 - **Each fact lives in one place.** The design file is right about the design; the issue is right about status.
@@ -42,16 +42,34 @@ A group of issues is a parent `type: task` with the others as its sub-issues.
 - Change status by swapping the label, never by adding a second one:
   `gh issue edit N --remove-label "status: planned" --add-label "status: in progress"`.
 - **An issue with no status label is new** — opened from a form. The next session that sees it gives it a
-  type, status and release by §5, or asks the owner if any of them is unclear.
+  type, status, release and priority (§2–§4), or asks the owner if any of them is unclear.
 
-**The only other labels:** `regression` (§8) and `periodic` (§9). **No repo adds labels, types, statuses or
-fields of its own** — propose a change to the standard instead (§12).
+**The only other labels:** `priority:` (§4), `regression` (§8) and `periodic` (§9). **No repo adds labels, types,
+statuses or fields of its own** — propose a change to the standard instead (§12).
 
-## 4. Releases
+## 4. Releases and priority
 
 - **Every open issue has a milestone:** the release it ships in — a version such as `1.2` — or `Later`.
 - **Only the owner puts an issue in `Later`.** Every other new issue gets a real release when it is opened.
-- Each repo numbers its own releases. Periodic issues (§9) have no milestone.
+- Each repo numbers its own releases. Periodic issues (§9) have no milestone and no priority.
+
+**Exactly one `priority:` label on every other open issue.** The milestone says when; the priority says how much
+that release needs the issue, and so what happens to it if it is not ready when the release is due:
+
+| Label | Meaning | Not ready when the release is due |
+|---|---|---|
+| `priority: P0` | Required. | The release waits for it. |
+| `priority: P1` | Wanted. | It moves to the next release. |
+| `priority: P2` | Can wait. | It moves to `Later`. |
+
+- **The owner sets and changes priorities at any time.** A session gives an issue its first priority only
+  when it is obvious (§6), and otherwise asks the owner; to change one, it proposes the change to the owner, with
+  a reason.
+- Change it by swapping the label, never by adding a second:
+  `gh issue edit N --remove-label "priority: P1" --add-label "priority: P0"`.
+- **When a release is due, the owner decides** what ships and moves the rest. The labels say where each unfinished
+  issue goes unless the owner says otherwise; a session moves none itself.
+- An issue in `Later` keeps a priority too: how much it will matter once it is given a release.
 
 ## 5. Writing an issue
 
@@ -91,14 +109,16 @@ API, write the same headings yourself.
 **The owner opens issues freely. A session opens one without asking only when all of this is obvious:**
 1. The new work is too large or too different to add to the current issue and finish now. Small work goes
    into the current issue.
-2. Its release is clear at once.
+2. Its release and priority are clear at once.
 3. If it belongs to the current release, it is scheduled right after its blockers.
 4. If any of this is unclear, ask the owner before opening it.
 
 Unasked-for new work is scope creep, and scope creep is how projects never finish. When in doubt, ask.
 
-**Ready to start:** open, `status: planned`, in the current release, every issue under "Blocked by" closed —
-`gh issue list --label "status: planned" --milestone "<release>"`.
+**Ready to start:** open, `status: planned`, in the current release, with a priority, every issue under
+"Blocked by" closed. Take P0 first, then P1, then P2:
+`gh issue list --label "status: planned" --label "priority: P0" --milestone "<release>"`, then the same with P1
+and P2. An issue with no priority is not ready: ask the owner for one (§4).
 
 **Claim before you work:** set `status: in progress` and comment `Claimed by <your session's name>.`
 Several sessions may work in one repo at once, **never on the same issue**: never work on an issue another
@@ -165,8 +185,9 @@ Use `gh` or the GitHub MCP server to change issues; to search them, use the loca
 which contain spaces. Useful commands:
 
 ```sh
-gh issue list --label "status: planned" --milestone "1.0"          # ready to start
-gh issue create --title "…" --label "type: task" --label "status: planned" --milestone "1.0" --body-file body.md
+gh issue list --label "status: planned" --label "priority: P0" --milestone "1.0"   # ready to start, P0 first
+gh issue create --title "…" --label "type: task" --label "status: planned" --label "priority: P1" \
+  --milestone "1.0" --body-file body.md
 gh issue edit 12 --remove-label "status: planned" --add-label "status: in progress"
 gh issue comment 12 --body "Claimed by <session name>."
 gh issue close 12 --reason completed --comment "Landed in <commit link>; tested by …"

@@ -1,4 +1,4 @@
-# issue-tracking standard version 0.1.0004 — this repo's periodic tasks (.github/ISSUES.md §9).
+# issue-tracking standard version 0.1.0005 — this repo's periodic tasks (.github/ISSUES.md §9).
 # One task per line:   <weekly|monthly|quarterly> | <name> | <what to do>
 # The standard's lines come with the setup. Add this repo's own lines at the end.
 monthly | Monthly postmortem review | Read every postmortem (docs/postmortems/) and every issue labelled regression, open or closed, that no earlier monthly review's closing comment lists, and summarise them for the owner with any proposed changes to the standard or this repo's rules. List the ones covered in the closing comment; if there are none, say so there. Nothing changes without the owner's yes.

@@ -1,9 +1,9 @@
-# Issue tracking in GitHub Issues — setup, version 0.1.0004
+# Issue tracking in GitHub Issues — setup, version 0.1.0005
 
 **For an AI session (or a person) working in one GitHub repo, whose owner has asked it to set up issue
-tracking.** It sets up one standard way to track work in GitHub Issues — the same labels, issue forms, rules
-and monthly review in every repo that uses it, and a read-only local copy of the issues for searching. Everything
-you need is in this folder.
+tracking.** It sets up one standard way to track work in GitHub Issues — the same labels, priorities, issue forms,
+rules and monthly review in every repo that uses it, and a read-only local copy of the issues for searching.
+Everything you need is in this folder.
 
 **Before you start:** if the repo already tracks its work somewhere else — another tracker, or GitHub issues
 that don't follow this standard — stop and settle with the owner what happens to it first. That is the repo's
@@ -54,6 +54,9 @@ gh label create "status: testing"     --force --color f9d0c4 --description "Revi
 gh label create "status: done"        --force --color 0e8a16 --description "Finished, landed and tested."
 gh label create "status: not planned" --force --color cfd3d7 --description "Will not be done (owner only)."
 gh label create "status: duplicate"   --force --color cfd3d7 --description "Same as another issue, which it links (owner only)."
+gh label create "priority: P0"        --force --color d93f0b --description "Required: its release waits for it."
+gh label create "priority: P1"        --force --color fbca04 --description "Wanted: if not ready, it moves to the next release."
+gh label create "priority: P2"        --force --color c2e0c6 --description "Can wait: if not ready, it moves to Later."
 gh label create "regression"          --force --color b60205 --description "Caused by earlier work; a postmortem is due."
 gh label create "periodic"            --force --color bfdadc --description "Opened by the periodic job."
 gh api -X POST "repos/{owner}/{repo}/milestones" -f title=Later -f description="Only the owner puts issues here."
@@ -64,7 +67,7 @@ Ask the owner the current release's version and create its milestone the same wa
 **3. Add this paragraph** to each of `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` the repo has (create
 `CLAUDE.md` if it has none):
 
-> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0004). Read it before you
+> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0005). Read it before you
 > open, change, claim or close an issue. At the start of each session, refresh the read-only local copy of the
 > issues with `[ -d .issues/.sync ] || gh-issue-sync init; gh-issue-sync pull --all --force`; if it fails, tell
 > the user what section 13 of that file says to do.
@@ -111,3 +114,11 @@ A repo not yet updated keeps working as it was.
   line in `periodic-tasks.txt` and its point in section 9 of `ISSUES.md`. Replace the old line; with both, two
   reviews open each month. If a review issue is already open, replace its Goal with the new line's text and add
   a comment saying the standard changed (section 5 of `ISSUES.md`).
+- **0.1.0005** — a priority on every open issue: three labels in step 2, section 4 of `ISSUES.md`, and small
+  changes in its sections 1, 3, 6 and 11. After step 2's label commands, list the open issues that still need one:
+  ```sh
+  gh issue list --state open --limit 1000 --json number,title,labels,milestone --jq '.[]
+    | select([.labels[].name] | any(startswith("priority:") or . == "periodic") | not)
+    | "#\(.number)  \(.milestone.title // "no milestone")  \(.title)"'
+  ```
+  Go through them with the owner: suggest a priority for each, with a reason, and set what the owner decides.

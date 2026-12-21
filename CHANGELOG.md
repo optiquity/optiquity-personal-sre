@@ -3,6 +3,22 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-20 — issue tracking 0.1.0005: a priority on every open issue
+
+`issue-tracking/` is now version 0.1.0005. The milestone already says when an issue ships; the new `priority:` labels
+say how much that release needs it, and so what happens if it is not ready when the release is due:
+- **`priority: P0`** — required: the release waits for it.
+- **`priority: P1`** — wanted: it moves to the next release.
+- **`priority: P2`** — can wait: it moves to `Later`.
+
+Every open issue has exactly one, except periodic ones. The owner changes them at any time; a session gives an issue
+its first one only when it is obvious, and otherwise asks. Sessions take ready P0 issues first. The rules are in section
+4 of `.github/ISSUES.md`, with small changes in its sections 1, 3, 6 and 11; every other file copied into a repo
+changes only its version number.
+
+**If your repo uses an earlier version,** follow *Updating to a newer version* in `issue-tracking/README.md`. Its
+0.1.0005 point lists the open issues to prioritise with the owner. A repo not yet updated keeps working as before.
+
 ## 2026-12-20 — design templates 1.11: what does the other system change or work out by itself?
 
 `skeleton/design/TEMPLATE-SHORT.md`, `TEMPLATE-LONG.md` and `RULES.md`; text only. One new question in the
