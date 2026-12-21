@@ -13,7 +13,8 @@ several ways this fails **silently**.
 **Status: built and verified.** Every step below was executed end to end, including the parts that
 went wrong — except the scheduled real-browser test of the contact form, which is marked as designed
 but not yet built; the private-name check in § 4 and the visitor-limit test in § 5, which as printed here
-have run only in tests; and one fix marked ⛏ below. The traps are marked ⚠ and are the reason this document is longer than the plan was.
+have run only in tests; the form section in § 7, whose status line says what has not been seen; and one fix
+marked ⛏ below. The traps are marked ⚠ and are the reason this document is longer than the plan was.
 
 ---
 
@@ -509,6 +510,49 @@ ingress rule, one DNS record. Script it so the cost does not grow — and have t
 next command including any profile flag**. Omitting an opt-in profile flag leaves the public tunnel
 **down while the stack looks fully up**, and a hand-off that tells the next person to do that is a
 documentation bug with an operational blast radius.
+
+### Adding a form must not touch the others
+
+Sites tend to grow forms: a contact form, then a quote request, then an inquiry with its own questions.
+Added as special cases, each new form adds a branch to every shared step: the field checks, the subject, the
+mail, the reply the visitor sees, and anything one site adds of its own. Here one form program serves every
+site, with a running copy for each site and stage. Make each form one description instead:
+
+- **One description per form:** its fields in the order they are checked, each field's rule and the words a
+  visitor sees when it fails, the mail's subject and lines, and its words for a mail that could not be sent.
+  A few kinds of field go a long way: single-line text, multi-line text, email address, phone number and
+  choice have covered every form so far, each with its own check. The bot challenge, the honeypot field, the
+  limits, the sending and the log are written once and shared by every form.
+- **A page names its form in a hidden field.** A page that names none gets the site's default form, so the
+  pages already live send exactly what they sent before. An unknown name is refused and logged, and nothing
+  is sent.
+- **Generate the shared tests from the descriptions.** For every form: each required field left empty is
+  refused with that field's own words, each field one character over its limit is refused, every field at
+  its limit is accepted, and optional fields left empty are accepted. These need no new test code when a
+  form is added; the form's own subject, mail and reply still need tests written for them. Plant one fault
+  for each new rule and see its test catch it ([17 · Monitoring](../17-monitoring.md), "Prove each test").
+- **Have the program check every description when it starts,** and refuse to run if one cannot work: the
+  default form missing from the site's forms, a field listed twice, no name field or no email field (the
+  mail's `Reply-To` needs both), a field with the same name as a shared one (the hidden field naming the
+  form, the honeypot, the bot-check token), a field with no length limit. Every running copy loads every
+  site's descriptions, so the tests check exactly what production will load. The price is that a broken
+  description that reaches production stops the forms on every site, so run the tests before any restart,
+  including one that plants a form with no email field and expects the program to refuse to start.
+- **The visitor chooses the form,** so every form must be safe for anyone to choose. A form may change what
+  is asked and how the mail reads. It may never send mail to an address the visitor supplies: the recipients
+  are the site's own fixed addresses, so no copy goes to the visitor. Nor may it change the limits: count
+  them per visitor across all the forms a running copy serves, so a second form does not double what one
+  visitor can send.
+- **Catch every error the mail library can raise for an address, and still answer the visitor.** Test the
+  email check with addresses the library itself rejects, not only with addresses that look wrong to a
+  person. A few addresses passed the form's pattern and then made the library raise a different kind of
+  error from the one the program caught, so the connection dropped with no answer. The HTML standard's rule
+  for a field marked `type="email"` refuses those addresses, so a visitor's browser would not send them:
+  only a direct request, such as a bot's, reached the fault, and no visitor would have reported it.
+
+*Status: the forms already live run on this design, and the first form added through it is live too. No real
+message has come through that one yet; the limits shared across forms have run only in tests; and an alert
+for a program that refuses to start has not been induced.*
 
 ### When each site has its own session
 

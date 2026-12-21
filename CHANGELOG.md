@@ -3,6 +3,15 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-21 — public websites: adding a form must not touch the others
+
+`guide/examples/E17-public-websites.md` § 7, text only: one form program for any number of forms. Each form is one
+description, and the shared parts are written once; the shared tests are generated from the descriptions; the program
+checks every description when it starts and refuses to run with one that cannot work; the visitor chooses the form, so
+a form never sends mail to an address the visitor supplies and never changes the limits; and an email check catches
+every error the mail library can raise for an address. The section's status line says what has not been seen in use;
+the example's opening status names it too.
+
 ## 2026-12-20 — issue tracking 0.1.0005: a priority on every open issue
 
 `issue-tracking/` is now version 0.1.0005. The milestone already says when an issue ships; the new `priority:` labels
