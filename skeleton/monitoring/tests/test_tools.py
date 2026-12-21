@@ -177,7 +177,8 @@ class LocalCheckBase(Sandbox):
         write(self.conf, "\n".join(lines) + "\n")
 
     def check(self, *args, **env):
-        return self.run_tool("fleet-local-check", "--config", self.conf, *args,
+        # LOCAL_CHECK, not the name: --mutants points it at a broken copy, and these tests must then fail
+        return self.run_tool(LOCAL_CHECK, "--config", self.conf, *args,
                              FLEET_LOCAL_CHECK_STATE=self.state, **env)
 
 
@@ -272,13 +273,88 @@ class LocalCheck(LocalCheckBase):
         self.assertEqual(len(again), 1, again)
         self.assertTrue(again[0].startswith("[Fleet/Alert/Health] beta: "), again)
 
+    def body(self):
+        return self.mails()[-1]["argv"][self.mails()[-1]["argv"].index("--body") + 1]
+
     def test_the_digest_body_names_a_check_failing_from_its_first_run(self):
         write(self.flag, "")
         self.check()
         self.write_conf(["command | alpha | true", f"command | beta | test -f {self.flag}", "command | gamma | false"])
         self.check()
-        body = self.mails()[-1]["argv"][self.mails()[-1]["argv"].index("--body") + 1]
-        self.assertIn("New this run, failing from its first check: gamma", body)
+        self.assertIn("  [FAIL] gamma (no earlier result: a new check, or the state was lost): ", self.body())
+
+    def test_the_digest_body_lists_its_failures_first(self):
+        """A long digest in config order hid its red rows among the green ones: they come first now,
+        the new one ahead of the old and marked, and the full list stays below, unchanged."""
+        olds = [f"command | old check number {i} | false" for i in range(3)]
+        self.write_conf(olds + ["command | alpha | true", f"command | beta | test -f {self.flag}"])
+        write(self.flag, "")
+        self.check()                                        # three old failures; beta ok
+        os.remove(self.flag)                                # beta breaks: new, and LAST in config order
+        self.check()
+        lines = self.body().splitlines()
+        self.assertEqual(lines[0], f"Local health checks on {os.uname().nodename}: 4 failing, 1 OK.")
+        top = lines.index("FAILING (4)")
+        self.assertTrue(lines[top + 1].startswith("  [FAIL] beta (new): "), lines[top + 1])
+        self.assertEqual([l.split("]")[1].split(":")[0].strip() for l in lines[top + 2:top + 5]],
+                         [f"old check number {i}" for i in range(3)])
+        self.assertFalse([l for l in lines if l.startswith("RECOVERED")], "a check that just broke is not a recovery")
+        full = lines.index("ALL CHECKS (5), in config order")
+        self.assertGreater(full, top + 4)
+        self.assertEqual([re.sub(r"^  \[....\] ([^:]*):.*", r"\1", l) for l in lines[full + 1:]],
+                         [f"old check number {i}" for i in range(3)] + ["alpha", "beta"], "every row, in config order")
+
+    def test_the_digest_body_says_what_recovered_and_that_nothing_fails(self):
+        self.check()                                        # beta fails
+        write(self.flag, "")
+        self.check()                                        # beta recovers
+        lines = self.body().splitlines()
+        self.assertEqual(lines[0], f"Local health checks on {os.uname().nodename}: 0 failing, 2 OK.")
+        self.assertIn("FAILING: nothing.", lines)
+        self.assertIn("RECOVERED THIS RUN: beta", lines)
+        self.assertLess(lines.index("RECOVERED THIS RUN: beta"), lines.index("ALL CHECKS (2), in config order"))
+
+    def test_the_digest_body_lists_what_could_not_be_checked(self):
+        gamma_ok = os.path.join(self.tmp, "gamma-ok")
+        write(gamma_ok, "")
+        self.write_conf(["command | alpha | true", f"command | beta | test -f {self.flag}",
+                         f"command | gamma | test -f {gamma_ok} || exit 3"])
+        write(self.flag, "")
+        self.check()                                        # all ok
+        os.remove(gamma_ok)                                 # gamma cannot answer (carried as OK) …
+        os.remove(self.flag)                                # … while beta breaks, which sends the digest
+        self.check()
+        lines = self.body().splitlines()
+        self.assertEqual(lines[0], f"Local health checks on {os.uname().nodename}: "
+                                   "1 failing, 1 could not be checked (not failing before), 1 OK.")
+        i = lines.index("COULD NOT BE CHECKED, NOT FAILING BEFORE (1): not an alert")
+        self.assertTrue(lines[i + 1].startswith("  [????] gamma: unknown (1/"), lines[i + 1])
+
+    def test_a_failing_check_that_cannot_answer_stays_under_failing(self):
+        """The subject counts it as failing, so the body must too: never "FAILING: nothing" under an alert."""
+        gamma_ok = os.path.join(self.tmp, "gamma-ok")
+        self.write_conf(["command | alpha | true", f"command | beta | test -f {self.flag}",
+                         f"command | gamma | test -f {gamma_ok} && exit 1 || exit 3"])
+        write(gamma_ok, "")
+        write(self.flag, "")
+        self.check()                                        # gamma fails; beta ok
+        os.remove(gamma_ok)                                 # gamma cannot answer, still failing as last seen
+        os.remove(self.flag)                                # beta breaks, which sends the digest
+        self.check()
+        self.assertEqual(self.mails()[-1]["subject"], "[Fleet/Alert/Health] 2 failing — beta, gamma")
+        lines = self.body().splitlines()
+        self.assertEqual(lines[0], f"Local health checks on {os.uname().nodename}: 2 failing, 1 OK.")
+        top = lines.index("FAILING (2)")
+        self.assertTrue(lines[top + 2].startswith(
+            "  [????] gamma (could not be checked this run; failing when last seen): "), lines[top + 2])
+        self.assertNotIn("FAILING: nothing.", lines)
+
+    def test_an_email_sent_with_no_checks_says_so(self):
+        self.write_conf([])
+        self.check("--always")
+        lines = self.body().splitlines()
+        self.assertEqual(lines[0], f"Local health checks on {os.uname().nodename}: 0 failing, 0 OK.")
+        self.assertEqual(lines[-2:], ["ALL CHECKS (0), in config order", "  (no checks configured)"])
 
     def test_dry_run_neither_mails_nor_saves(self):
         self.check("--dry-run")
@@ -2489,6 +2565,14 @@ MUTANTS = [
      "    if age > limit_days * 24:", "    if False:"),
     ("fleet-local-check", "a comparison of no files read as fine", "BackupComparisonReader",
      '    if not c.get("source_files"):', "    if False:"),
+    ("fleet-local-check", "a check that just broke listed as recovered", "LocalCheck",
+     "[n for n in transitions if cur[n]], born_failing, report)", "list(transitions), born_failing, report)"),
+    ("fleet-local-check", "a failing check that cannot answer left out of the failing section", "LocalCheck",
+     "    failing = [r for r in resolved if not r[1]]\n", "    failing = [r for r in resolved if not r[1] and not r[3]]\n"),
+    ("fleet-local-check", "new failures not listed first in the email", "LocalCheck",
+     "[r for r in failing if r[0] in new_failures] + [r for r in failing if r[0] not in new_failures]", "failing"),
+    ("fleet-local-check", "the full list left out of the email", "LocalCheck",
+     'f"ALL CHECKS ({len(resolved)}), in config order", report or', 'f"ALL CHECKS ({len(resolved)}), in config order", 0 or'),
     ("fleet-local-check", "an unreadable Standard-tier size read as fine", "BackupComparisonReader",
      "        return name, None, (f\"{when}: {files}, but", "        return name, True, (f\"{when}: {files}, but"),
 ]

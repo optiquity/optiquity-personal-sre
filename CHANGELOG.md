@@ -3,6 +3,20 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-21 — fleet-local-check: the health email lists its failures first
+
+`skeleton/monitoring/fleet-local-check`. The combined email opens with a count line, then `FAILING` (new ones first,
+marked), then `RECOVERED THIS RUN` and `COULD NOT BE CHECKED, NOT FAILING BEFORE`, and then `ALL CHECKS`, every check
+in config order, as before. A check that could not answer this run but was failing when last seen stays under
+`FAILING`, so the body's count always agrees with the subject's. Subjects and the solo emails are unchanged. Five new
+tests and one rewritten; four new planted defects in `--mutants`, each caught. The local-check tests now run the copy
+`--mutants` points them at, as the backup tests already did.
+
+**If you copied the tool,** take the new version: its config and state files are unchanged. A mail filter that matched
+the old body needs the new section names: the old first line (*Local health checks on <host>:*) now has counts after
+the colon, and the closing lines *Changed this run*, *New this run, failing from its first check* and *Could not be
+determined this run* are gone.
+
 ## 2026-12-21 — public websites: adding a form must not touch the others
 
 `guide/examples/E17-public-websites.md` § 7, text only: one form program for any number of forms. Each form is one

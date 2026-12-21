@@ -228,7 +228,9 @@ access**. `fleet-local-check` runs on the node that *can* see them, driven by
 `local-checks.conf` — typed checks (`service`, `mount`, `http`, `command`, `hash`, `synclag`, and the
 ones below). It
 emails when a check **transitions** or fails on its first run (a state file dedups), so a 15-minute
-cadence never spams.
+cadence never spams. The combined email opens with what needs reading: a count line, then the failing
+checks (new ones first, marked), then what recovered this run and what could not be checked, and only then
+every check in config order.
 
 Two directives change how a check *alerts*: **`solo | <name>`** gives it its own email (it stays in the
 combined digest's body but no longer triggers it — one event, one mail), and **`away | <name>`** marks a

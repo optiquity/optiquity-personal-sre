@@ -974,6 +974,46 @@ def load_state():
         return dict(raw), {}
     return dict(raw.get("states", {})), dict(raw.get("unknown_streaks", {}))
 
+def digest_body(host, resolved, new_failures, recovered, born_failing, report):
+    """The combined email's body: what needs reading first, then every row as before.
+
+    A digest with its red rows among dozens of green ones, in config order, makes the reader hunt for
+    them. So it opens with a count line, then FAILING (new ones first, marked), then what recovered this
+    run, then what could not be checked; the full list stays below it, in config order, so the digest is
+    still a complete picture. A row that could not be checked this run but was failing when last seen is
+    listed under FAILING, so the count here always agrees with the subject's; the "could not be checked"
+    group holds the rest of them: last seen OK, or never seen before (carried as OK)."""
+    tag = lambda r: "????" if r[3] else ("OK  " if r[1] else "FAIL")
+    failing = [r for r in resolved if not r[1]]
+    failing = [r for r in failing if r[0] in new_failures] + [r for r in failing if r[0] not in new_failures]
+    unknown = [r for r in resolved if r[3] and r[1]]          # carried as OK: no alert, but no news either
+
+    def note(r):
+        if r[0] in born_failing:
+            return " (no earlier result: a new check, or the state was lost)"
+        if r[0] in new_failures:
+            return " (new)"
+        if r[3]:
+            return " (could not be checked this run; failing when last seen)"
+        return ""
+
+    counts = [f"{len(failing)} failing"]
+    if unknown:
+        counts.append(f"{len(unknown)} could not be checked (not failing before)")
+    counts.append(f"{len(resolved) - len(failing) - len(unknown)} OK")
+    out = [f"Local health checks on {host}: {', '.join(counts)}.", ""]
+    if failing:
+        out += [f"FAILING ({len(failing)})"] + [f"  [{tag(r)}] {r[0]}{note(r)}: {r[2]}" for r in failing]
+    else:
+        out.append("FAILING: nothing.")
+    if recovered:
+        out += ["", f"RECOVERED THIS RUN: {', '.join(recovered)}"]
+    if unknown:
+        out += ["", f"COULD NOT BE CHECKED, NOT FAILING BEFORE ({len(unknown)}): not an alert"]
+        out += [f"  [{tag(r)}] {r[0]}: {r[2]}" for r in unknown]
+    out += ["", f"ALL CHECKS ({len(resolved)}), in config order", report or "  (no checks configured)"]
+    return "\n".join(out) + "\n"
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=os.environ.get("FLEET_LOCAL_CHECKS", DEFAULT_CONFIG))
@@ -1047,7 +1087,6 @@ def main():
     # check, a first run, a lost state file) — otherwise a check that starts red never says so.
     d_trans = [n for n in transitions if n not in solo]
     d_new = [n for n in new_failures if n not in solo]
-    d_born = [n for n in born_failing if n not in solo]
     if d_trans or d_new or a.always:
         # The subject is cut short, so name what is NEW first. Listed in config order, a new failure
         # behind older ones was cut off — invisible to anyone triaging by subject, which is what an
@@ -1059,13 +1098,9 @@ def main():
             kind, text = "Alert", f"{len(failing)} still failing — {', '.join(named)[:60]}"
         else:
             kind, text = "Report", "all checks recovered"
-        body = f"Local health checks on {os.uname().nodename}:\n\n{report}\n"
-        if d_trans:
-            body += f"\nChanged this run: {', '.join(d_trans)}\n"
-        if d_born:
-            body += f"\nNew this run, failing from its first check: {', '.join(d_born)}\n"
-        if unknowns:
-            body += f"\nCould not be determined this run (previous state kept, not an alert): {', '.join(unknowns)}\n"
+        # Failures first, in their own section; then recoveries, rows that could not be checked, and the full list.
+        body = digest_body(os.uname().nodename, resolved, new_failures,
+                           [n for n in transitions if cur[n]], born_failing, report)
         send(kind, text, body, d_trans + d_new)
 
     # Only now — after the mail went out — record what was seen. A check whose email failed keeps its
