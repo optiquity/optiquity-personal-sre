@@ -3,6 +3,14 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-22 — monitoring: a planted defect caught on some runs only
+
+`guide/17-monitoring.md`, *Prove each test*, text only: a fifth trap. A suite of planted defects that passed on one
+run failed two runs out of three, each time at a different defect's check. One cause was in the test: a value made
+from `id()`, which Python reuses once an object is freed, compared at a single moment; the other is unknown. Run a
+suite of planted defects several times before trusting it. **If your tests tell runs or objects apart by `id()`, or a
+suite of planted defects was trusted on one run:** use your own counter, and run it a few more times.
+
 ## 2026-12-22 — macOS: a scheduled job may open only 256 files
 
 `platforms/macos.md`, text only. launchd gives a job a soft limit of 256 open files, and a shell started by a program

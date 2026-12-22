@@ -329,7 +329,7 @@ done by hand, and it needs no tool:
 A defect that survives is a finding about the **test**, not noise: fix the test, or record why the
 mutant is equivalent (it changes nothing observable).
 
-Four traps, each met in practice:
+Five traps, each met in practice:
 
 - **A cache ran the previous mutant's code.** Python reuses compiled bytecode while a file's size
   and timestamp look unchanged. Two same-size mutants written within the same second shared one
@@ -344,8 +344,19 @@ Four traps, each met in practice:
 - **Tests that could not fail.** One stripped away the very padding it existed to detect. Another
   replaced a function that the code had already bound as a default argument, so the replacement
   never took effect. Both passed while proving nothing, and only planting defects exposed them.
+- **A planted defect caught on some runs only.** A suite of planted defects that passed on one run
+  failed two runs out of three, each time at a different defect's check. One cause was in the test:
+  its check that a restart changes a value relied on a value made from an object's memory address
+  (`id()`), which Python can give to a new object once the old one is freed, and compared the two
+  runs at a single moment, when they could agree by chance. It now numbers each object and compares
+  many moments. The other failure, a program the test started that stopped answering, has no known
+  cause, but the test had stopped waiting for it after a few seconds without saying so; it now waits
+  longer and says what the program last printed. It has passed every run since, which for the
+  failure with no known cause is not yet proof. Whether a defect is caught must be the same on every
+  run, and only repeated runs show that: run a suite of planted defects several times before
+  trusting it. Here, three runs were enough.
 
-Planted defects found four such gaps in this framework's own tools, all of which review had missed.
+Planting defects in this framework's own tools found four gaps, all of which review had missed.
 The design templates ask for this up front: *for each rule, the planted defect that proves its test
 fails.*
 
