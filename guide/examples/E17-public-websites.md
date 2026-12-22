@@ -10,11 +10,10 @@ several ways this fails **silently**.
 
 > Generic pattern, no personal config. `<placeholders>` are yours to fill.
 
-**Status: built and verified.** Every step below was executed end to end, including the parts that
-went wrong — except the scheduled real-browser test of the contact form, which is marked as designed
-but not yet built; the private-name check in § 4 and the visitor-limit test in § 5, which as printed here
-have run only in tests; the form section in § 7, whose status line says what has not been seen; and one fix
-marked ⛏ below. The traps are marked ⚠ and are the reason this document is longer than the plan was.
+**Status: built and verified.** Every step below was executed end to end, including the parts that went
+wrong — except the private-name check in § 4 and the visitor-limit test in § 5, which as printed here
+have run only in tests; the form section in § 7, whose status line says what has not been seen; and one
+fix marked ⛏ below. The traps are marked ⚠ and are the reason this document is longer than the plan was.
 
 ---
 
@@ -419,8 +418,35 @@ logs and every server-side check saw nothing, because nothing arrived.
   - **The bot challenge** blocks a headless browser by design; don't fight it. Swap in the provider's
     documented always-pass test key **only inside the check's own browser**, and assert that the real
     page still carries the real key.
+  - **In production, let the check's browser only read.** Refuse every request to the public site
+    that is not a plain read, its analytics included, and every other address not on a short list of
+    what the page needs. A tracker on another address is then refused without anyone remembering it;
+    one added on the site's own address, under a new name, would still count the check's visits, so
+    write that gap down. Stopping just the address the form is known to send to is not enough: a form
+    moved to a new address would reach the real server, with only the other safety nets left to stop
+    it, a filled-in trap field and the test key that the real server refuses. Test it with a page whose
+    form sends to a new address: the browser must stop that too.
 
-  ⚠ *Designed in the fleet this came from; not yet built there.*
+  *Built and running hourly in the fleet this came from, both ways, for every form on its sites. At
+  switch-on, the installed check was run on a broken copy of a page, its alert mail arrived, and so did
+  the all-clear; the real page was never touched. Over its first three days every hourly run happened,
+  with no false alarm, none of its visits counted in the sites' analytics, and nothing reached a public
+  form.*
+- **Set the time limits of the check's own test suite for its busiest run.** The check has its own test
+  suite, which proves it would catch a broken form. The suite ran many browsers at once and gave each
+  step a few seconds. On its first night in a scheduled job, running alone, an ordinary step took longer
+  than its limit and failed; it had failed the same way once before, while many suites ran side by side.
+  The check itself, with a much longer limit, was not affected. A step limit is a guess about how busy
+  the machine is: leave room for the busiest run you expect, the suite's own load included. That failure
+  was not reproduced on demand, so its cause is taken from its error message, a time-out, and the longer
+  limit has not yet been shown to fix it.
+- **To test that forms take turns, check the order of events, not their times.** Forms that share one
+  form server are tried one at a time, so that each finds its own line in that server's log, not a
+  neighbour's. The test suite checked this by comparing when each form's run ended. With a longer step
+  limit, its planted fault (both forms at once) went uncaught in one of two runs. Check instead that
+  every page of one form is requested before any page of the next; after that change, the planted fault
+  was caught in every run measured. And run any test that compares times once with every step slowed
+  down, to see whether its answer changes ([17 · Monitoring](../17-monitoring.md), "Prove each test").
 - **A clean lint run doesn't prove the page works.** The linter in use missed the undefined name.
   That was shown by planting one, and it still reported nothing
   ([17 · Monitoring](../17-monitoring.md), "Prove each test").

@@ -3,6 +3,18 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-22 — public websites: the hourly browser test of the forms is built
+
+`guide/examples/E17-public-websites.md` (its opening status and § 4) and its catalog line in
+`guide/20-example-projects.md`, text only. The scheduled real-browser test of the sites' forms, until now marked
+*designed, not yet built*, is built: its alert was proven on a broken copy of a page, and over its first three days
+every hourly run happened, with no false alarm. The catalog line now says the example has parts its status line
+names. Three lessons with it. In production, let the check's browser only read the public site, not just stop the
+form's known address, which misses a form moved to a new address. Set the time limits of the check's own test suite
+for its busiest run. To test that forms take turns, check the order of events, not their times, and run any test
+that compares times once with every step slowed down. **If you built the production check:** make its browser
+refuse every request that is not a plain read, not only the form's address, and test it with a moved form.
+
 ## 2026-12-21 — fleet-local-check: the health email lists its failures first
 
 `skeleton/monitoring/fleet-local-check`. The combined email opens with a count line, then `FAILING` (new ones first,
