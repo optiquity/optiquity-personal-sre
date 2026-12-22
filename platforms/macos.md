@@ -68,6 +68,17 @@ a schedule. Pair it with `ThrottleInterval` so a bulk upgrade can't fire it a hu
 Ready-to-use agent templates (weekly timer, periodic probe, WatchPaths trigger) ship in
 [`../skeleton/monitoring/`](../skeleton/monitoring/).
 
+**A job may open far fewer files than the shell you tested it in.** launchd gives a job a soft limit
+of 256 open files (`launchctl limit maxfiles` shows it), and sockets and pipes count as files. A
+shell started by another program can allow far more: some programs raise their own limit when they
+start, Node among them, and every shell they start inherits it. A test run that drives many browsers
+at once passed in a shell started by a coding assistant and failed under launchd with *Too many open
+files* on every check. Check `ulimit -n` in the shell you test from, and meet the job's limit by
+running it as `(ulimit -Sn 256; ./job)`, which lowers only the soft limit, as launchd does. If the
+job needs more, set `SoftResourceLimits` → `NumberOfFiles` in its plist, and add a test that reads
+the plist and fails if the key is missing or too low. In a LaunchDaemon the same key also sets the
+machine-wide limit, `kern.maxfiles` (`man launchd.plist`).
+
 **After running a tool's setup, start or pair commands, look for agents you did not create.** Some
 CLIs install a LaunchAgent as a side effect of routine commands
 ([07 · Tools & requirements](../guide/07-tools-requirements.md#a-command-that-installs-a-service)).
@@ -223,5 +234,6 @@ backup row has not yet gone red for real.*
 
 - `brew doctor` clean; core tools resolve at their absolute paths.
 - A launchd job you rely on actually runs **under launchd** (check its log), not just from your
-  shell — the privacy-prompt trap. After any update to a program a job runs, check the screen.
+  shell — the privacy-prompt trap and the open-file limit. After any update to a program a job runs,
+  check the screen.
 - `security find-generic-password …` returns your vault key so non-interactive unlock works.

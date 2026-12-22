@@ -3,6 +3,14 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-22 — macOS: a scheduled job may open only 256 files
+
+`platforms/macos.md`, text only. launchd gives a job a soft limit of 256 open files, and a shell started by a program
+that raises its own limit, such as Node, inherits far more, so a job that passes in such a shell can fail under
+launchd with *Too many open files*. How to meet the limit in a shell (`ulimit -Sn 256`) and raise it
+(`SoftResourceLimits` → `NumberOfFiles`), and the Verifying line. **If you run a heavy job under launchd:** check
+`ulimit -n` where you tested it, and run it once at `ulimit -Sn 256`.
+
 ## 2026-12-22 — public websites: the hourly browser test of the forms is built
 
 `guide/examples/E17-public-websites.md` (its opening status and § 4) and its catalog line in
