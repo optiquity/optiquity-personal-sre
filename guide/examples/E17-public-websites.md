@@ -437,8 +437,9 @@ logs and every server-side check saw nothing, because nothing arrived.
   second try comes two minutes later. One hourly run overlapped a publish of the site: its first try failed,
   its second passed, and no alarm was sent. Keep the first failure in the run's result even so; here nothing
   counts them over time yet. **One failure should not wait for a second try:** a test message that reached
-  production. Alert on that at once, because a clean second try would hide it. *(The check here still tries
-  that one again too.)*
+  production. Alert on that at once, because a clean second try would hide it. The check here did hide one, a
+  leak planted on made-up sites, until it was changed. It still tries again when the only sign is one that a
+  stranger's bot leaves too, a filled-in trap field in the real form's log.
 - **Set the time limits of the check's own test suite for its busiest run.** The check has its own test
   suite, which proves it would catch a broken form. The suite ran many browsers at once and gave each
   step a few seconds. On its first night in a scheduled job, running alone, an ordinary step took longer

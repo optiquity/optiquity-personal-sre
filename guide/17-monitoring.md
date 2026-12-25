@@ -339,7 +339,7 @@ done by hand, and it needs no tool:
 A defect that survives is a finding about the **test**, not noise: fix the test, or record why the
 mutant is equivalent (it changes nothing observable).
 
-Five traps, each met in practice:
+Six traps, each met in practice:
 
 - **A cache ran the previous mutant's code.** Python reuses compiled bytecode while a file's size
   and timestamp look unchanged. Two same-size mutants written within the same second shared one
@@ -365,6 +365,12 @@ Five traps, each met in practice:
   failure with no known cause is not yet proof. Whether a defect is caught must be the same on every
   run, and only repeated runs show that: run a suite of planted defects several times before
   trusting it. Here, three runs were enough.
+- **A planted defect that went empty later.** To prove the alarm for a test message that gets out to a real
+  form, a test switched that alarm off, took away the safety net that kept such messages in, and expected its
+  check to fail. A second net, added the same day, then stopped the message as well. The check still failed, but
+  only because no message got out: it would have failed with the alarm working too, so it proved nothing.
+  Whenever you add a safety net, look again at which check catches each planted defect, and why. Here the new
+  defects take away both nets, and the test counts the messages that arrive, so a defect that does nothing shows.
 
 Planting defects in this framework's own tools found four gaps, all of which review had missed.
 The design templates ask for this up front: *for each rule, the planted defect that proves its test

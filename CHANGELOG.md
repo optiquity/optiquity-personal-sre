@@ -3,6 +3,14 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — monitoring: a planted defect that went empty later
+
+`guide/17-monitoring.md`, *Prove each test*, text only: a sixth trap. A safety net added later can stop a planted
+defect before it reaches the check it was planted for, while the test still fails as expected, for another reason. And
+in `guide/examples/E17-public-websites.md` § 4, the form check here no longer tries again after a test message has
+reached production. **If you have added a safety net since you planted your defects:** look again at which check
+catches each one, and why.
+
 ## 2026-12-25 — public websites: taking a feature off a live site
 
 `guide/examples/E17-public-websites.md` (§ 4 and § 7) and `guide/17-monitoring.md`, *Prove the alert path*, text only.
