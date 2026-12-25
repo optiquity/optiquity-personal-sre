@@ -40,12 +40,21 @@ the repo carries the *instructions*, each clone runs them.
 last month's structure. Worse, refresh hooks are usually written to be *non-blocking* (so they
 never fail a commit or push), which means a failing refresh is invisible by design.
 
-Two habits that catch it:
+Three habits that catch it:
 
 - **Check the hook's own status**, not just that the hook file exists. If your tool writes a status
   file, read it. A hook that runs and fails looks identical to one that works.
 - **Compare index age to repo age** — e.g. `git log --oneline --since="$(date -r <index-file>)" | wc -l`.
   A number that keeps growing means the refresh is dead.
+- **Check which commit the index says it was built from**, not the last step's exit code. A build
+  can fail while a later step succeeds: in one real refresh the extraction refused to save and
+  exited non-zero, then the clustering step re-wrote the old index and exited zero, so the files on
+  disk were new and their content was weeks old. If your tool records the commit (graphify's report
+  has a *Built from commit* line), check that nothing the index reads has changed since that commit
+  (`git diff --stat <commit> HEAD -- <indexed paths>`). And run the later step only if the build
+  succeeded (graphify: `graphify extract … && graphify cluster-only …`), so a refused build stops there.
+  graphify takes that commit when the build writes, at the end, not when it starts reading, so build
+  from a checkout that nothing moves until the build is done.
 
 **After upgrading your indexer, re-baseline once.** Indexers commonly ship a *shrink guard* that
 refuses to overwrite when the new index has fewer nodes than the old — a good safety net against a
@@ -53,6 +62,14 @@ half-built index. But an upgrade that changes ignore semantics legitimately shri
 the guard blocks the write **forever**, and (being non-blocking) tells no one. Symptom: the index
 never updates again after an upgrade. Fix: one forced rebuild to reset the baseline, then normal
 operation resumes. Check your tool's force flag/env var.
+
+**But check before forcing: the guard can be right.** graphify's guard also works per file. In one
+refresh it refused because twenty files came back with fewer nodes than before, although the text of
+nineteen of them had grown. Most likely the model had been given too many files at once to read each one fully: smaller batches (graphify:
+`--token-budget`, which caps the estimated text sent in one batch) passed on the third try without
+forcing anything. graphify marks the files it flags, so a plain re-run reads them again rather than
+reusing the poor result. Before overriding the guard (graphify: `--allow-partial`), check that a
+file it calls smaller really lost content.
 
 ## Choosing the model for the semantic pass
 
@@ -64,7 +81,7 @@ into a fixed JSON shape, not open-ended reasoning. Find the knob and turn it dow
 repo where the *quality of the concepts* is the whole point, and use the cheapest tier for bulk
 re-runs on code-heavy repos. The difference compounds fast when you index several repos.
 
-Two things worth knowing before you need them:
+Five things worth knowing before you need them:
 
 - **Model selection is the escape hatch when a usage limit bites.** A build that dies with
   "you've reached your <model> limit" is a *usage* failure, not a tool failure. Indexers cache
@@ -72,6 +89,21 @@ Two things worth knowing before you need them:
 - **Selecting a model is not the same as selecting a backend.** Some subcommands need the backend
   named explicitly and will otherwise skip their LLM step *quietly* — you get a heuristic fallback
   and a line of output that's easy to miss. Read the output, don't assume the expensive step ran.
+- **Each call loads the folder's MCP servers.** The indexer starts a new CLI session for every
+  batch, in the folder you run it from. A server whose key is not set fails its sign-in on every
+  call, and a service that blocks after repeated failures will lock the machine out
+  ([11 · MCP](../../guide/11-mcp.md)). Start the CLI without them for this work: graphify, for one,
+  passes `GRAPHIFY_CLAUDE_CLI_ARGS` to every call, so set it to `--strict-mcp-config`, which makes
+  Claude Code use no MCP configuration but one you pass (none, here).
+- **It may run one batch at a time.** graphify does by default with the Claude CLI, because its code
+  says parallel CLI sessions conflict. A first build of a repo with a few hundred documents can take
+  most of a working day, longer than CI runners and many agent tools let one command run. Thanks to
+  the per-file cache a stopped build resumes, losing only the batch it was on.
+- **Some files are not read at all.** Check how many files the tool could not classify, and which.
+  graphify prints the count on every build but warns only when they are many (20 or more, and a
+  fifth of the files seen), and it skips files ending in `.template` or `.tmpl`, which in a
+  framework like this one are the rules templates themselves. Read those files directly; the index
+  is silent about them.
 
 **Community naming is a good place to spend nothing.** Many indexers name clusters by their
 most-connected node before falling back to an LLM. On a well-structured repo those hub-derived

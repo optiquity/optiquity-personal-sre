@@ -3,6 +3,17 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — repo index: building it through an AI CLI
+
+`skeleton/repo-index/README.md`, text only. Check which commit the index says it was built from, not the last step's
+exit code: an extraction that refused to save, followed by a clustering step that succeeded, left an old index looking
+new, so run the clustering step only if the extraction succeeded; and build from a checkout nothing moves meanwhile.
+Before forcing past a shrink guard, check that the files it calls smaller really lost content: in one refresh the
+batches were most likely too large for a full reading, and smaller ones passed. When the semantic pass runs through an
+AI CLI, each call loads the folder's MCP servers, it may run one batch at a time, and some files are not read at all
+(graphify skips `.template` and `.tmpl`). **If you build an index through an AI CLI in a repo with MCP servers:**
+start the CLI without them, and check how many files the tool could not classify.
+
 ## 2026-12-25 — MCP: where a server's key is missing, send nothing
 
 `guide/11-mcp.md`, text only. An MCP server whose key comes from an environment variable still connects where that
