@@ -432,6 +432,13 @@ logs and every server-side check saw nothing, because nothing arrived.
   the all-clear; the real page was never touched. Over its first three days every hourly run happened,
   with no false alarm, none of its visits counted in the sites' analytics, and nothing reached a public
   form.*
+- **Try a failed form once more before it counts**
+  ([17 · Monitoring](../17-monitoring.md#a-probe-that-could-not-answer-has-not-told-you-anything)). Here the
+  second try comes two minutes later. One hourly run overlapped a publish of the site: its first try failed,
+  its second passed, and no alarm was sent. Keep the first failure in the run's result even so; here nothing
+  counts them over time yet. **One failure should not wait for a second try:** a test message that reached
+  production. Alert on that at once, because a clean second try would hide it. *(The check here still tries
+  that one again too.)*
 - **Set the time limits of the check's own test suite for its busiest run.** The check has its own test
   suite, which proves it would catch a broken form. The suite ran many browsers at once and gave each
   step a few seconds. On its first night in a scheduled job, running alone, an ordinary step took longer
@@ -579,6 +586,42 @@ site, with a running copy for each site and stage. Make each form one descriptio
 *Status: the forms already live run on this design, and the first form added through it is live too. No real
 message has come through that one yet; the limits shared across forms have run only in tests; and an alert
 for a program that refuses to start has not been induced.*
+
+### Taking a feature off a live site
+
+Say a page goes, with its own form and a small API it reads. Closing the form means that the server refuses
+what it sends. Make the changes in this order, and keep the steps close together, since from step 1 the
+feature is watched less:
+
+1. **Stop the checks that look for the feature in public.** A scheduled browser test that still expects the
+   page gets a 404 on its next run and raises an alarm. Keep testing the feature wherever it stays, such as on
+   staging.
+2. **Publish the site without the page,** and see that the page's own public address answers 404. A publish
+   that leaves old files behind, or a copy at the CDN ([§ 4](#4-the-failures-that-are-invisible-from-inside)),
+   can keep it up.
+3. **Close what the page used:** its API route, and its form on the server. Until step 2 is done, the live page
+   still needs both.
+4. **Watch that it stays closed.** Check that the API's address answers 404, that the closed form is refused,
+   and that the forms you kept still work. Try these checks before step 3 with their alerts off: the ones for
+   what must be closed should fail while it is still open. After step 3, turn the alerts on and prove one.
+
+⚠ **Don't put step 3's settings in place before step 2 is live,** even as a separate change, because they can
+take effect without you. With Docker, a changed settings file that is mounted into a container is read at the
+next restart, whatever causes it, and some programs read it as soon as it changes. A changed line in the Compose
+file waits until the container is recreated (`docker compose up`). Here the API's route was in a mounted file and
+the form's switch in the Compose file, so a reboot in between would have closed the API under the live page and
+left the form open.
+
+**Check the answer's words, not only its status**
+([17 · Monitoring](../17-monitoring.md#check-function-not-reachability)). A check that sends an empty form
+expects to be refused, but a closed form refuses it too, here with the same status, 400. On the status alone,
+the check stays green when the wrong form is closed by mistake. For a form you kept, name that form in the
+request and look for its own complaint about the empty field. For the closed one, look for the words that say
+the form is not accepted.
+
+*Status: done once, in this order. No check raised an alarm because of the change itself. Proving one of the
+new alerts did set off a false one, from another check
+([17 · Monitoring](../17-monitoring.md#prove-the-alert-path--an-induced-failure-not-a-green-page)).*
 
 ### When each site has its own session
 

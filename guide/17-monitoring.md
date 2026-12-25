@@ -282,6 +282,16 @@ threshold 1), confirm the mail lands in the inbox you actually read, then remove
 you set it up, and again whenever you change the credential or the recipient. Until you have seen
 a real failure email arrive, you have an untested alarm.
 
+⚠ **Proving one alert can set off another.** A throwaway check, or any test setting, changes the monitor's own
+configuration, so a check that compares that configuration with the copy in git can raise its own alarm. It
+happened here with a change that lasted under a minute. The change had been timed to miss that check, by waiting
+for the count of its runs to go up, but the count goes up when a run *starts*. So:
+
+- **Know what else reads the thing you are about to change.** Wait until that check's run has *ended*, by its log
+  or the file where it writes its result, and put the original back before its next run is due.
+- **Afterwards, look in the inbox,** not only at the log of the alert you were proving. The false alarm sat there
+  for hours while the notes said there had been none.
+
 ## Syntax-checked is not correct — test the branch that sends
 
 A monitoring script is mostly a path you run constantly, plus one you almost never run: the one

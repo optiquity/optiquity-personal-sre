@@ -3,6 +3,17 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — public websites: taking a feature off a live site
+
+`guide/examples/E17-public-websites.md` (§ 4 and § 7) and `guide/17-monitoring.md`, *Prove the alert path*, text only.
+To remove a page with its own form and API: stop the checks that look for it, publish the site without it, close what
+the page used, then watch that it stays closed. Settings saved early can take effect at any restart, which may come
+before the publish; a Compose file's wait until the container is recreated. Check the answer's words: a closed form
+and an open one sent empty can give the same status. Try a failed form once more before it counts, unless a test
+message reached production. And proving one alert can set off another check that watches the monitor: wait for that
+check's run to end, and look in the inbox afterwards. **If a check of yours sends an empty form and looks only at the
+status:** add the words that only the open form gives.
+
 ## 2026-12-25 — repo index: building it through an AI CLI
 
 `skeleton/repo-index/README.md`, text only. Check which commit the index says it was built from, not the last step's
