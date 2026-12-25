@@ -60,6 +60,26 @@ with a launch command/args and (often) a scope. The framework ships **config tem
    / `$HOME`-relative in the template; the user fills their real paths locally. The committed
    template must be scrubbable and generic.
 
+**Where the key is missing, send nothing.** An MCP server whose key comes from an environment
+variable still connects where that variable is unset: on another machine, in a session started
+without it, or in an assistant run started by a script, a scheduled job or a tool such as a repo
+indexer (a command-line run like `claude -p` loads the folder's MCP servers like any session). Each
+start is then a failed sign-in (in the version tested, Claude Code sent the literal text `${NAME}` as
+the key), and a service that blocks an address after repeated failures blocks every program at that
+address — every machine behind it, if the service sees one shared public address. In one real fleet,
+a tool that started the assistant every few minutes in a repo with an analytics server configured
+locked that machine out of the analytics service, on and off, for hours. Two cheap fixes:
+
+- **Have a remote (HTTP) server's key fetched by a helper that sends nothing without it.** In Claude
+  Code that is `headersHelper`, a command that prints the headers as JSON at each connection. Where
+  there is no key it must print no header at all (`{}`), never an empty `Bearer`, and the old fixed
+  header must go: in the version tested, Claude Code skipped the helper in a folder it did not trust
+  and sent the fixed header alone. The service in that case refused a request with no key without
+  counting it as a failed sign-in; check that yours does the same. A local server that reads the
+  variable itself needs the same guard in its own start-up.
+- **When a program starts the assistant for work that needs no MCP servers, start it without
+  them** (Claude Code: `--strict-mcp-config`, with no `--mcp-config`).
+
 ## Trust implications — treat enabling a server like granting a permission
 
 This is the part people skip and shouldn't. **An MCP server is a capability the operator

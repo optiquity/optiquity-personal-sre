@@ -3,6 +3,16 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — MCP: where a server's key is missing, send nothing
+
+`guide/11-mcp.md`, text only. An MCP server whose key comes from an environment variable still connects where that
+variable is unset, including in an assistant run started by a script or a tool, and each start is a failed sign-in; a
+service that blocks an address after repeated failures then blocks every program at that address. Have a remote
+server's key fetched by a helper that sends nothing without it (Claude Code: `headersHelper`, printing `{}` when there
+is no key, with the old fixed header removed), and start the assistant without MCP servers for work that needs none
+(`--strict-mcp-config`). **If a committed MCP server reads its key from the environment:** check what it sends where
+the key is not set.
+
 ## 2026-12-25 — nightly backup: a transfer check is not a dump check
 
 `guide/examples/B4-nightly-backup-daemon.md`, text only. A dump streamed into `gzip | ssh` ends with ssh's exit
