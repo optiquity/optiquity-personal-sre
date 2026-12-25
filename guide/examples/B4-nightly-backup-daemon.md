@@ -58,10 +58,12 @@ These bite silently, so plan for them (see your [platform spoke](../../platforms
 ```sh
 # 1. Make a consistent, read-only snapshot of the source (e.g. a DB .backup, or a
 #    quiesced copy). Never back up a file mid-write.
-# 2. Stream it to the remote target over SSH, compressed:
+# 2. Stream it to the remote target over SSH, compressed (set -o pipefail where the
+#    shell has it, so a failed first command fails the line):
 #      gzip -c <snapshot> | ssh -i <backup-key> <target> "cat > <dest>.partial"
 # 3. VERIFY on the remote: integrity-check the transferred file
-#      (e.g. remote `gzip -t`, or a checksum compare) — gate the next step on it.
+#      (e.g. remote `gzip -t`, or a checksum compare) AND, for a database dump, that
+#      the dump finished (its closing line, below) — gate the next step on both.
 # 4. Atomic publish: only on a passing check, rename <dest>.partial -> <dest>.
 # 5. Rotate: delete backups older than <N> days on the remote (bounded footprint).
 # 6. LOG loudly (success AND failure) to a known file; non-zero exit on any failure.
@@ -69,6 +71,18 @@ These bite silently, so plan for them (see your [platform spoke](../../platforms
 
 The **verify-then-publish** and **loud failure** steps are what make it a *real* backup, not a
 cron job that might be silently broken.
+
+**A transfer check is not a dump check.** `gzip -t` and a checksum prove that the file arrived
+whole, not that what is inside it finished. Stream a database dump straight into the pipe
+(`<dump> | gzip -c | ssh …`) and the pipeline's exit status is its last command's, ssh's: a dump
+that fails halfway still leaves a short, valid file and a zero exit status. Set `pipefail` if your
+shell has it (not every `sh` does), and in any shell check the dump's own closing line before
+publishing it, on the target:
+`ssh <target> "gzip -dc <dest>.partial | tail -n 1 | grep -q '^-- Dump completed'"`. That is
+mysqldump's last line, unless it runs with `--skip-comments` or `--compact`, which drop it. Find
+your dump tool's equivalent, and test the check on a dump that fails. In one real fleet the check
+was missing: none of the copies still kept was broken, but a failed one would have been logged as a
+good backup.
 
 ### 3. Schedule it (the gated bootstrap)
 
@@ -89,6 +103,12 @@ to where, the schedule, the retention, and — importantly — the **"first real
   that verification.
 - **Watch for silent failure.** Because it's unattended, add a check you'll actually notice — the
   loud log, plus periodically confirming the newest backup's timestamp + integrity on the target.
+  Better, a row in your health checks that reads the job's own log, and turns red when the newest
+  run failed to save any of its parts (each database or folder it backs up), stopped early, or is
+  older than a day plus a margin, and says which part and how to run it again. One real backup
+  stopped early several nights in a row because its target was out of reach; it logged each one,
+  and nobody was told. **A job that did not run at all logs nothing**, so only the age check sees
+  that ([17 · Monitoring](../17-monitoring.md#empty-output-is-not-a-clean-result)).
 - **Exclude the backup from other backups.** If a whole-disk backup (e.g. Time Machine) also runs,
   **exclude the DB/data from it** (back it up *this* way instead) so you don't double-store
   gigabytes or capture an inconsistent mid-write copy.
@@ -131,6 +151,19 @@ Then ask the question the rule implies, out loud, for everything already running
 hold that I cannot rebuild?* Config regenerates from your repo. Container images re-pull. But
 workflow definitions, credential stores, accumulated history, and anything a person authored by hand
 do not — and those are rarely the services that look important.
+
+**Look inside the services you do back up, too.** A service's database can be in the backup while
+its settings file lives only in the container's volume, which the backup leaves out. That is easy
+to miss until someone changes a setting there by hand; then losing the volume (a new disk, a rebuilt
+host, a `down -v`) loses the setting without a word. Back the file up, but it usually holds
+passwords too: empty every setting whose name contains *pass*, *secret*, *token*, *key*, *salt* or
+*auth*, refuse to send the copy if any of those values still appears anywhere in it, and refuse too
+unless every secret you know is there (its database password, say) was found, because a renamed one
+would otherwise slip through while the others are still recognised. Do it in memory, so no extra
+copy with secrets is ever written to disk. In the script's header, say where each secret comes back
+from on restore (your vault, as in [§ 5](#5-never-store-the-key-beside-the-data-it-protects)), and
+what cannot come back: a newly generated salt, for one, makes every key the service had saved
+invalid.
 
 ## What you learn from this example
 

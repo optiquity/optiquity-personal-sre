@@ -3,6 +3,16 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — nightly backup: a transfer check is not a dump check
+
+`guide/examples/B4-nightly-backup-daemon.md`, text only. A dump streamed into `gzip | ssh` ends with ssh's exit
+status, so a dump that fails halfway leaves a short, valid file that `gzip -t` passes: check the dump's own closing
+line on the target, and set `pipefail` where the shell has it; the script sketch says so too. A health-check row that
+reads the job's log, with an age check for a job that did not run at all. And a settings file kept only in a
+container's volume, which the backup leaves out: back it up with its secrets emptied and checked, refusing unless every
+known secret was found. **If your backup streams a dump through a pipe:** check its closing line, and test that on a
+dump that fails.
+
 ## 2026-12-22 — monitoring: a planted defect caught on some runs only
 
 `guide/17-monitoring.md`, *Prove each test*, text only: a fifth trap. A suite of planted defects that passed on one
