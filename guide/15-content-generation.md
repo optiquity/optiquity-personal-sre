@@ -68,13 +68,9 @@ they are fresh is not.*
 
 **Grounded generation pipelines** — producing prose from an indexed corpus.
 
-- **[`optiquity-content-pipeline`](https://github.com/optiquity/optiquity-content-pipeline)** is
-  this framework's reference implementation: it grounds each claim in an extracted graph of the
-  source and **blocks rather than invents** when grounding is absent. It is the same relationship
-  chezmoi has to config in [05](05-chezmoi.md) — one worked answer, named so you have something
-  concrete to compare against.
-- **Retrieval-augmented setups** built on a vector store or graph store do the same job with more
-  assembly.
+- **Retrieval-augmented setups** built on a vector store or graph store look up the relevant sources
+  first, then write from them. That alone doesn't make them stop when nothing relevant turns up, so
+  check that before relying on one.
 
 **The axes that decide it:**
 

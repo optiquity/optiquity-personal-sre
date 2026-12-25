@@ -3,6 +3,12 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — content generation: no named example pipeline
+
+`guide/15-content-generation.md`, *The field*, text only. The link to one example of a grounded generation pipeline is
+gone; what to ask of any such tool is unchanged. The remaining entry now says that looking sources up does not by
+itself make a tool stop when it finds none. Nothing to re-check in your own repo.
+
 ## 2026-12-25 — monitoring: a planted defect that went empty later
 
 `guide/17-monitoring.md`, *Prove each test*, text only: a sixth trap. A safety net added later can stop a planted
