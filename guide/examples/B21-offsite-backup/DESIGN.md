@@ -126,7 +126,8 @@ log. And *can't tell* counts as failing once it has happened four times in a row
 
 **From outside, every one of these is silent.** Nobody sees anything change when a backup stops.
 
-**Not solved here:** if the watcher itself is down, nobody reads any of this.
+**Not solved here:** if the watcher itself is down, nobody reads any of this. *(Solved outside this project in week 2:
+a second machine alerts when the watcher's reports stop, [17](../../17-monitoring.md#who-watches-the-watcher).)*
 
 ## 7. Testing — how do we verify it, including the alarm?
 

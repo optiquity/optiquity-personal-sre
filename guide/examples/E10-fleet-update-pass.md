@@ -125,10 +125,73 @@ what you updated, and — importantly — **what you deliberately held back and 
 version, a runtime you're not ready to bump). Held-back items are a *managed* backlog, not
 forgotten work ([Rule: no undocumented deferral](../03-governance-rules.md)).
 
+### 5. Put a limit on waiting
+
+> ⛏ *In use in the source fleet for about two weeks. The starter checker in `skeleton/monitoring/` doesn't have it yet.*
+
+An update nobody decides on waits forever. A limit turns that into a question with a date:
+
+| Kind of update | May wait |
+|---|---|
+| Security | 7 days |
+| Routine | 30 days |
+| A service that holds data, or any major version | 60 days, and it comes as a proposal with a backup |
+
+- **Count from the first newer release, not from the latest.** Otherwise every new release starts the clock again.
+- **No release date means *age unknown*:** never *current*, and it never turns the row red.
+- **Past the limit, one health row turns red and one email goes out.** Nothing is installed.
+- **Two things clear it:** the update, or a recorded decision to hold it, with a reason and a date to look again. When
+  that date passes, the item is overdue again. A frozen version must have a date, or a condition the checker can test
+  itself, such as *a newer release than this one exists*.
+
+A trial run listed a couple of dozen overdue items. The owner answered them together, and most became holds with a date.
+Later a hold ran out, the row turned red, and the tools were updated the next day. A second row, for **sources that could
+not be read**, led to a fault: two new container checks had never worked in the scheduled job, because the program they
+needed wasn't on its `PATH`.
+
+### A proposal, filled in
+
+[Principle 11](../03-governance-rules.md) says what a proposal carries. This one is reconstructed from the record of
+an update that was made, with the names left out. Three answers were never written down, and it says so: that is the
+use of a form.
+
+| | |
+|---|---|
+| **What, and where** | A tool that indexes code, on both workstations |
+| **Current → available** | `1.4.0` → `1.4.3` *(made-up numbers; a real one names both)*. Read from the package index, and with the installer's own list of outdated tools |
+| **Why it matters** | Security: the new releases take secrets out of the text before the tool sends it anywhere, and close three ways to misuse it |
+| **What could break** | The format of its cache changes, so the first run reads some files again |
+| **Backup** | The files it installs for the assistant, and the assistant's own rules file, copied first. *Restore tried: not recorded* |
+| **Rollback** | Put the old pin back and run the installer again. *Tried: not recorded* |
+| **Recommendation** | *Not recorded. Add yours:* for example, update both, one after the other |
+
+⚠ **A proposal can look complete and miss the fact that matters.** One runtime update was approved and installed, and
+changed nothing: the service it was meant for had the old version's path written into its start script. *What uses
+this, and how does it find it?* belongs under *what and where*.
+
+### What a digest looks like
+
+The source fleet's format, with made-up tools and numbers. The starter checker's digest is simpler. **Never publish a
+real one:** it lists what you run and what isn't patched yet.
+
+```
+Update state — 1 OVERDUE · 1 behind within the limit · 1 held by decision · 1 source UNKNOWN
+== Overdue (1) ==
+  OVERDUE    server   npm        <app> 2.4.1 → 2.6.0   behind 64 d · stateful or major (limit 60 d) · propose with a fresh backup
+== Behind, within limit (1) ==
+  behind     laptop   brew       <tool> 1.2 → 1.3      behind 9 d · routine (limit 30 d)
+== Held by decision (1) ==
+  frozen     server   container  <database> 8.4 → 9.0  look again <date>
+== UNKNOWN (1) ==
+  UNKNOWN    laptop   unreachable since <date>
+```
+
+The last section matters most. *Couldn't read it* is its own answer, and never *up to date*.
+
 ## Maintenance — the ownership half (this example *is* maintenance)
 
-- **Cadence, not continuous.** A periodic pass (e.g. monthly for leaf tools; on advisories or
-  quarterly for OS/service updates) you *drive*, rather than background auto-upgrades.
+- **Cadence, not continuous.** A periodic pass (e.g. monthly for leaf tools; every two months for services,
+  and at once on an advisory, which keeps you inside the limits above) you *drive*, rather than background auto-upgrades.
 - **The held-back list is living** — revisit it each pass; a pin you added for a reason may be
   ready to lift.
 - **Watch for the platform gotchas** — some updates can't be driven headless (e.g. an OS package

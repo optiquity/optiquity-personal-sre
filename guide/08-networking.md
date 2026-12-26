@@ -153,9 +153,26 @@ Two habits that make this diagnosis honest:
   each internally consistent and all wrong. Sample across a long window, say the range rather than a
   point estimate, and don't re-quote a new ETA with confidence every time the number moves.
 
+### Write down what you expect before you look
+
+Before a test, write down what you expect, and where there is a limit, the pass mark. Afterwards write the result
+beside it. Without the first line, any number can be explained.
+
+| What | Expected | Measured | What it taught |
+|---|---|---|---|
+| A first upload with its check | six and a half days, from speeds measured in the tests | about the same | An estimate from the machine's own measured speeds held here, where the speed was capped and steady |
+| Rebuilding a disk array | about 36 hours | under 38 hours | A rebuild slows down toward its end, so the estimate ran a little short |
+| Converting the array, stage one | two to four weeks, from the vendor's formula and other people's reports | over ten weeks | The tool paused to save a backup file, which no source described |
+| Stage two, from a two-minute sample | four days | eleven days | A short sample can mislead in either direction |
+| Stage two, from a seven-hour average | forty days | eleven days | So can an average over a few hours, when the speed swings this much |
+| How far a file list may fall short before a run is distrusted | at most 5%, until measured | a tiny fraction of 1% | The limit was kept |
+
+**When the speed swings, give a range and say how wide it is.** *"Between four days and six weeks; I'll narrow it when
+half is done"* is an honest answer. A date is a promise.
+
 ### Measuring a link honestly
 
-The table's middle row is the easiest to mismeasure. The obvious test, copying a file and timing
+The *link* row of the table of layers above is the easiest to mismeasure. The obvious test, copying a file and timing
 it, measures three things at once: the link, the file protocol, and whichever disk the file came
 from or went to. Give each layer its own test:
 

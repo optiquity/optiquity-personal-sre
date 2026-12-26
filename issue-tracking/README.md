@@ -5,6 +5,23 @@ tracking.** It sets up one standard way to track work in GitHub Issues — the s
 rules and monthly review in every repo that uses it, and a read-only local copy of the issues for searching.
 Everything you need is in this folder.
 
+**Why it exists.** The source fleet first designed its own way of tracking work in files, over about six weeks. It was
+dropped when the main reason for files turned out to be a limit that GitHub had lifted a month before, unnoticed.
+Issues could do the job: no tracker to build, links between issues kept by GitHub, and use from a phone. The files'
+best points, reading offline and searching, come back with the local copy.
+
+**When to use it:** in any repo, code or not, whose owner decides to. **When not to:**
+
+- beside another tracker, or beside a queue in a `STATUS.md`. A fact kept in two places is soon wrong in one
+  ([`guide/04-structure.md`](../guide/04-structure.md#where-a-project-stands--its-status-file));
+- outside GitHub;
+- if you must be able to change issues offline. The local copy is for reading, and it is not a backup.
+
+**What is proven, and what isn't.** One repo uses it, a small web app. Its own session installed it and has updated it in
+place since. The job that opens the periodic issues has run for real: it opened its issue and made no duplicate. That
+first run also showed that the monthly review asked for the wrong month, since corrected. **Not yet seen:** a completed
+monthly review, two sessions wanting the same issue, a repo that had issues before, and use by anyone else.
+
 **Before you start:** if the repo already tracks its work somewhere else — another tracker, or GitHub issues
 that don't follow this standard — stop and settle with the owner what happens to it first. That is the repo's
 own work; this folder does not cover it.

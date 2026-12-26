@@ -80,4 +80,4 @@ library to send, nothing to send twice, eleven stray files to delete.
 - **A file as large as the largest real one**, before go-live. The first real run was its test, and a failure would have
   raised an alarm.
 - **The store being unreachable for days.** A drop of the connection was tested, inside one run.
-- **The watcher being down.** Nothing covers it.
+- **The watcher being down.** Nothing here covers it. Since week 2 a second machine alerts when its reports stop.

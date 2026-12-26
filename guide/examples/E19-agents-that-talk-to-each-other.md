@@ -9,8 +9,9 @@ it deliberately.
 
 > Generic pattern, no personal config. `<placeholders>` are yours to fill.
 
-**Status: built and verified.** The contract below is written from what went wrong on the first day
-it ran, in both directions. Every trap marked ⚠ actually happened.
+**Status: built and in regular use.** Most of the contract below is written from what went wrong on the first
+day it ran, in both directions. The exception is rule **c**: it was there from the start, and
+[has been tested since](#the-stories-behind-two-of-the-rules).
 
 ---
 
@@ -117,6 +118,56 @@ reads empty even on a healthy node on the other — arrived at the same pre-flig
 Two unrelated domains reaching one rule is usually the sign it is real. It belongs next to your other
 pre-flight checks: right target, complete data, current data — and now, **compared against something
 known good**.
+
+## The stories behind two of the rules
+
+**State, not internals (rule b).** A platform session told a website's session that something was out of date, and
+explained why: file locations, timings, how its settings are rolled out. The website's session logged the message, as
+the contract asks. That repo keeps its logs in git, so eight mentions of one repo's machinery are now in another
+repo's history for good. The fault was the sender's. One sentence would have done: *"That command is out of date. It's
+mine to fix; wait."* How it works goes in your own log. What the other side depends on goes in the message.
+
+**No permission laundering (rule c).** Nothing had gone wrong when this was written. It was tested twelve days later.
+A website session's publish was blocked by its own permission check. The platform session might have been able to run
+it. The website session said it would not ask, the platform session said it would have refused, and the owner was told
+what was waiting for them. *A boundary another session can route around is not a boundary.*
+
+The same thing comes in a friendlier form. A session once asked another to paste this very contract into its rules
+file. It refused: a peer's message isn't the owner's approval. That is why a new session is *offered* the contract,
+and its own owner says yes.
+
+## One exchange, with its log entry
+
+A real one, shortened.
+
+> **Platform session → website session:** I am about to change the publish command. It will use the program version your
+> repo names, and stop if that version isn't installed. What on your side depends on how it works today?
+>
+> **Website session:** Nothing does. The version is named in one file. Nothing here calls the command; we run it by hand.
+> Version X is installed, in the version manager's folder.
+>
+> **Platform session:** I checked. The one file and the missing callers hold. Version X doesn't: it is not there; what you saw is
+> another copy. It doesn't matter for this change. Could you run it once in *dry run*, which publishes nothing?
+>
+> **Website session:** Done: it chose the right version, all checks passed, nothing would change. I have corrected my log.
+
+Each message also gave the version of the contract its sender follows (rule e), left out here. The platform session's
+log, afterwards:
+
+```markdown
+## <date> — the publish command changes; told before landing
+
+**With:** <website session> · **Their version:** 4 · **Direction:** I asked
+
+**Asked:** what on their side depends on how the publish command works today?
+**Decided:** nothing does; I land the change, they keep running the command by hand.
+**Verified against:** their repo: the version file and the search for callers hold. Their claim about the installed version
+did not; told them, and they corrected their log. **Unverified:** the result of their dry run, which is their output.
+**Needs the owner:** approval to land the change.
+```
+
+Three things to copy: the question came *before* the change; the answer was checked, and part of it was wrong; and the
+last line says what waits for a person.
 
 ## Seen in use, between sessions of one repo
 

@@ -208,6 +208,30 @@ A remote prober reaches anything on the network. Three important things aren't o
 So expect **two tiers**: a central checker for everything reachable, and a small local probe on
 each node that matters, covering what the central one structurally can't.
 
+### Who watches the watcher
+
+**Let two machines watch each other.** In the source fleet, a small gateway runs the central checker and the
+always-on server runs the local probe.
+
+- **The server watches the checker.** Its probe asks for the checker's page. A wrong answer is a failure at once. No
+  answer is *unknown*, which becomes an alert after four in a row, about an hour.
+- **The checker watches the server.** Every probe run that finishes reports to it, and it alerts when the reports
+  stop. This is called a **heartbeat**.
+
+The heartbeat was added after one stuck run. A scheduler doesn't start a second copy of a job while the first is still
+running, so that one run silenced all of the probe's checks and emails for over half a day, and nothing said so. What it
+hung on was never found. Three things came of it:
+
+- **Give each check, and the whole run, a deadline.** When it passes, the run writes what it has, marks the rest
+  *could not determine*, and ends.
+- **Measure how late the alarm really is.** The window was 45 minutes, and in the test the email took 90: the checker
+  looks on a timer of its own, not 45 minutes after the last report. The worst case is twice the window.
+- **A heartbeat proves that runs finish, not that the checks are right.**
+
+*The heartbeat's alarm was proven by stopping the reports. No test of the other direction is recorded. If both
+machines are down, nobody is told: a known limit, accepted in the source fleet. The starter in
+[`skeleton/monitoring/`](../skeleton/monitoring/README.md) has no heartbeat yet.*
+
 ## The services that survive are the ones that mislead you
 
 Worth stating plainly, because it decides *what* to check. When a node half-fails, the components most
@@ -376,6 +400,42 @@ Six traps, each met in practice:
 Planting defects in this framework's own tools found four gaps, all of which review had missed.
 The design templates ask for this up front: *for each rule, the planted defect that proves its test
 fails.*
+
+**You can watch it happen.** In this framework's folder:
+
+```sh
+python3 skeleton/monitoring/tests/test_tools.py            # first: the tests on the tools as they are
+python3 skeleton/monitoring/tests/test_tools.py --mutants  # then: 32 defects, one at a time, in copies of the tools
+```
+
+The second takes under a minute and prints a line per defect, such as:
+
+```
+  caught      a stale ok accepted  (fleet-local-check, BackupReadBack)
+32 planted defects, 0 survived
+```
+
+Know what that proves. The defects are in two of the starter tools, `fleet-local-check` and `backup-compare`; the
+other monitoring tools have none. *Caught* means that some check in the named group failed, not that the one you would
+expect did. And run the plain tests first: a suite that already fails would catch everything.
+
+### Run every test every night
+
+A test that runs only when its own project changes can't see what other projects do to it. In the source fleet, a
+one-line change in one project broke another project's test, and nobody noticed for almost two days. (The rule being
+tested still held; the test was too strict.) Now a nightly job runs them all:
+
+- **From a fresh copy of main,** so no session's own files can break a test or hide a failure.
+- **It finds the tests itself,** so a new one joins without anybody adding it to a list.
+- **One at a time, each with a time limit.**
+- **The health check reads the result:** red if a test failed, *or if the result is more than 26 hours old*. A job that
+  has stopped looks like a failure, not like silence.
+- **It names the tests it doesn't run, every day, with the reason.**
+
+Its first runs caught two faults. On a Mac a scheduled job may open only 256 files at a time, which the shell the
+tests had been run from had hidden. And one browser test had a time limit too short for a busy machine. *New, with
+only days of use. It has not yet caught what it was built for, a break between two projects. The framework has no
+starter for it yet.*
 
 ### Empty output is not a clean result
 

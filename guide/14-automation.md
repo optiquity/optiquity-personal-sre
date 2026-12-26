@@ -146,7 +146,44 @@ beside the first. Test something a person can't move instead:
 - **Test the self-match from a shell inside a shell.** A test run from the direct parent passed
   against a guard that *did* match itself ([17 · Monitoring](17-monitoring.md), "Prove each test").
 
-⚠ *Designed and deployed in the fleet this came from; not yet proven on a live job.* The pipeline
+The whole test, for a pipeline whose item in progress sits in a folder called `fence`:
+
+```python
+#!/usr/bin/env python3
+"""busy.py <pipeline-folder> - prints how many reasons there are to wait. Only 0 means free."""
+import os, subprocess, sys
+
+def busy(pipeline):
+    fence = os.path.join(os.path.abspath(pipeline), "fence")
+    items = [name for name in os.listdir(fence) if not name.startswith(".")]
+    listing = subprocess.run(["ps", "-axww", "-o", "pid=", "-o", "command="], capture_output=True, text=True, check=True)
+    mine = {str(os.getpid()), str(os.getppid())}
+    workers = []
+    for line in listing.stdout.splitlines():
+        pid, _, command = line.strip().partition(" ")
+        if pid not in mine and fence in command:
+            workers.append(command)
+    return len(items) + len(workers)
+
+try:
+    print(busy(sys.argv[1]))
+except Exception as error:                       # can't tell: say busy, and never start a job blind
+    print(1)
+    print(f"busy.py: {error}", file=sys.stderr)
+```
+
+Start every worker with the full path of its item, or this can't see it. And treat an empty answer as busy: it means
+the check itself didn't run.
+
+Two limits. Inside a container it sees only that container's processes, so run it where the workers run. And a folder
+that a NAS adds by itself, such as `@eaDir`, keeps the fence shut; leave such names out if yours does that.
+
+Seven cases to test it with: nothing going on; a hidden file in the fence; an item in the fence; the item moved away
+while its worker still runs; another pipeline's worker; a fence folder that is missing; and an idle pipeline checked
+from a shell inside a shell.
+
+⚠ *The source fleet's version has been in place for three months, in front of five workflows. The case it was built
+for, a person moving an item away in the middle of a real job, has been tested only with stand-ins.* The pipeline
 around it is [C20 · A queue pipeline](examples/C20-queue-pipeline.md).
 
 ### A one-way mirror into another service

@@ -243,8 +243,9 @@ unchanged, and the next nightly run was clean. A run stopped mid-way was tested 
 by an unplanned clean shutdown; the one-off script in part 4 reused its saved results, and the next nightly
 run checked the rest. Still to come: comparing every file in the store, once, by
 checksum. Not built: the file-count floor (part 2; the owner chose to rely on the deletion limits), the
-rolling re-check and resuming from saved results (part 4). Not solved: if the
-watching machine is down, nothing above is read.*
+rolling re-check and resuming from saved results (part 4). If the
+watching machine is down, nothing above is read; since then a second machine alerts when its reports stop
+([17](../17-monitoring.md#who-watches-the-watcher)).*
 
 ## What you learn from this example
 

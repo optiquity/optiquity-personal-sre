@@ -117,6 +117,65 @@ grant:
 
 The permission mindset carries over: least privilege, scoped, deliberate, documented.
 
+## A check before each call
+
+Settings are lists of patterns. A small program of your own can do more: give the assistant a reason, and judge what a
+call would do by rules that no pattern can express. Some AI CLIs run such a program before each call and obey its
+answer (in Claude Code, a `PreToolUse` hook). A short one, which looks only at the name:
+
+```python
+#!/usr/bin/env python3
+"""check.py - allow, ask or refuse one tool call. Reads the call as JSON; the lists are examples."""
+import json, sys
+
+REFUSE = {"mcp__device__start": "a device must not start by itself", "mcp__device__delete": "nothing deletes files on the device"}
+ALLOW = {"mcp__device__status", "mcp__device__list_files"}
+
+try:
+    tool = json.load(sys.stdin)["tool_name"]
+    if tool in REFUSE:
+        answer, why = "deny", REFUSE[tool]
+    elif tool in ALLOW:
+        answer, why = "allow", "read-only"
+    else:
+        answer, why = "ask", "on no list"
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                      "permissionDecision": answer, "permissionDecisionReason": f"check.py: {why}"}}))
+except Exception as error:
+    print(f"check.py failed, so the call is refused: {error}", file=sys.stderr)
+    sys.exit(2)                                  # 2 blocks the call
+```
+
+It goes into the CLI's settings file (`settings.json`):
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "mcp__device__.*",
+  "hooks": [{"type": "command", "command": "python3 <path>/check.py || exit 2"}]}]}}
+```
+
+Try it by hand first, with one name from each list and one from neither:
+
+```sh
+echo '{"tool_name": "mcp__device__start"}' | python3 check.py
+```
+
+- **A tool on no list asks.** A new tool shouldn't be free because nobody has thought of it yet. If your version also
+  looks at the call's arguments (`tool_input`), let refuse beat ask, and ask beat allow.
+- **A broken check must refuse everything.** In Claude Code only exit code 2 blocks a call; any other error lets it go
+  on to the usual rules. A typo makes Python itself stop with 1, before the program can choose its answer. That is
+  what `|| exit 2` is for. Test it: delete a closing bracket, run the whole command, and see even a read refused.
+- **Keep the lists, and any on/off switch, where the assistant can't write.** One switch first sat in a folder it could
+  write to. A review caught it within minutes.
+
+⚠ **A polite refusal proves nothing.** To test one of these checks, an assistant was asked to call a forbidden tool. It
+declined by itself, because its notes said the tool was off limits, so the check never ran. **Put a fake device behind
+the tool that only writes down the calls it gets, tell the assistant so, and ask again.** Then look at two things: the
+reason in the refusal, which should be the check's own words, and the fake device's log, which should show that no call
+arrived. And run it once with the check off, to see that the call would have gone through.
+
+*A longer version of this runs in the source fleet in front of one set of tools, with a planted defect for each of its
+rules. The short one above has been tested only by feeding it calls.*
+
 ## Documenting the choice
 
 Permissions are only trustworthy if they're **legible**. The framework requires:

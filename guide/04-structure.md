@@ -40,6 +40,26 @@ something you already run, add a line to that project's `STATUS.md`. The source 
 projects for this, such as the upkeep of one machine, so that a small fix has a home without a folder of its
 own. **If a small change grows into one of the four, open the project then.**
 
+### Where a project lives
+
+A project in the registry has its folder in this repo. Its **work** may be elsewhere:
+
+| The work lives | For example | In this repo | In the other repo |
+|---|---|---|---|
+| **Here, all of it** | a script of your own; a set of tools kept the same on two machines | everything | — |
+| **In two repos** | a website | the platform: hosting, how a site is published, its checks and backups | the site's content, design and own tests |
+| **Elsewhere, except for fleet work** | an app with a repo of its own | what the app needs from the fleet: a container, an address, a health check, a scheduled job | the app itself |
+
+For the second and third, put two short lists in the project's design: **what each side provides, and what each side
+relies on.** Each session changes only its own side ([principle 12](03-governance-rules.md)). What it needs from the
+other is a request, not an edit: written in its own hand-off file, which the other side reads, or sent as a message that
+both sides log.
+
+⚠ **One copy, one owner.** In the source fleet, one setup folder was kept in two repos and edited by two sessions, with
+changes flowing both ways. It ended with one owner, one copy, and a pointer where the second copy had been.
+
+*The table is this guide's own sorting of the projects the source fleet has. The fleet has no written rule for choosing.*
+
 ## Where files live — mechanism, not topic
 
 Projects organize *work*. They do not organize *files*, and conflating the two is how a repo
@@ -424,12 +444,18 @@ one file, no server, no external dependencies — driven by **data** you edit.
 ### The shape
 
 - One HTML file with a `DATA` object at the top (the page's only input) and render logic
-  below it. **You edit only the `DATA` block**; the rendering is mechanical.
-- **Once several sessions work in the repo, split that block**: one data file per project and per node,
-  and a small script that assembles them into the same single page. With one block, every session edits
-  the same lines ([16 · Multi-node](16-multinode.md#several-sessions-in-one-repo)). The source fleet made
-  this change. Its script builds the same page from the same files every time, and stops, naming the
-  file, when one is broken or disagrees with the registry.
+  below it. **You edit only the `DATA` block**; the rendering is mechanical. With one session in the repo,
+  this is all you need.
+- **Once several sessions work in the repo, split that block** into files, because every session would
+  edit the same lines ([16 · Multi-node](16-multinode.md#several-sessions-in-one-repo)), and let a small
+  script assemble them into the same single page. This is how the source fleet runs it:
+
+  | File | Holds | Edited by |
+  |---|---|---|
+  | one per project | its card, and its page while it is active | that project's session |
+  | one per node | that node's facts | any session that changes them |
+  | one shared file | the status words, the order, the shared pages | rarely, and the commit says so |
+  | the template | the layout and the drawing code | layout changes only |
 - It renders: an **overview** of all projects grouped by status; a **detailed page per active
   project**; a page per **node**; and a page for the **config-management foundation**.
 - Self-contained so it can be opened anywhere (a file, an artifact host, an internal page) with
@@ -462,14 +488,34 @@ different kinds of thing:
      it belongs **with state, distinct from the drifting snapshots**, precisely because it
      rarely moves.
 
+### What the assembling script refuses
+
+*(The framework has no starter for this script yet. The list is what to ask of yours.)* It stops and names the file,
+and never builds a page with something quietly missing, when:
+
+- a file is broken, lacks a field, or has an unknown status word or a date in the wrong format;
+- a project is marked as having a page and has none, or has a page that nobody would ever see;
+- the files and the registry disagree about which projects there are, or their status.
+
+The same files always give the same page, byte for byte. Its tests plant several of these faults and check
+that each is refused.
+
 ### Keeping it honest and current
 
 The dashboard is only useful if it's **true**, so make refreshing it **deterministic**:
 
 - **Refresh trigger:** any change that moves a project's status, adds/removes a project, or
   advances an in-flight thread (a step's state, a new phase, new evidence, a gate flip)
-  **refreshes the dashboard in the same commit** as that change. Tie this to a governance rule
+  **refreshes the dashboard's data in the same commit** as that change. Tie this to a governance rule
   so it isn't optional.
+- **Publishing comes after landing.** The session that landed the change assembles the page from the
+  remote's main and publishes it, always at the same address. Three things keep two sessions from
+  overwriting each other's page: each edits its own files; the script won't build for publishing unless the
+  checkout equals main; and the publishing step refuses to replace a version it hasn't seen.
+- **Build again before every publish.** One session skipped that step and published an old build that was still
+  in its folder. For less than a minute the page lacked the newest records.
+- **When you split the page, find everything that reads the old file.** In the source fleet a weekly check went on
+  reading the retired single page, and failed every week for almost two months before anyone fixed it.
 - **Reality, not padding:** the dashboard mirrors the registry and the real project docs. It
   never shows more progress than exists.
 - **The registry is still the source of truth** — the dashboard is a view of it, reconciled to

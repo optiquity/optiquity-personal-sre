@@ -3,6 +3,28 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-26 — short sections the guide was missing
+
+Text, with two short programs you can copy. New:
+
+- `guide/03-governance-rules.md`: what happened, rule by rule, and where to read it.
+- `guide/04-structure.md`: where a project lives when its work is in another repo; how the status page is really
+  assembled, checked and published.
+- `guide/08-networking.md`: write down what you expect before you look, with estimates beside results.
+- `guide/10-permissions.md`: a program that allows, asks about or refuses each tool call, and why a polite refusal
+  proves nothing.
+- `guide/14-automation.md`: the busy guard as code.
+- `guide/17-monitoring.md`: two machines that watch each other; every test, every night; how to run the starter tools'
+  32 planted defects.
+- `E10`: a limit on how long an update may wait (not in the starter checker yet), a filled proposal, and what a digest
+  looks like.
+- `E17`: the steps to add a site. `E19`: the stories behind two rules, and one exchange with its log entry.
+- `issue-tracking/README.md`: why it exists, when not to use it, and what is proven.
+
+**Corrected:** in `E17`, the fix for signing in to a blog's panel from the private address is proven now, and rewrites
+two headers only; if you tried the old hint, compare it. In `E19`, one rule in the contract was written before
+anything had gone wrong, not after. In `B21` and its files, the machine that watches the backup is itself watched now.
+
 ## 2026-12-26 — one complete project, filled in
 
 New: `guide/examples/B21-offsite-backup/`, the files one real project left behind: design, status file, postmortem,

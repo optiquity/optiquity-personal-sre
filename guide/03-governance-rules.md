@@ -412,6 +412,29 @@ undone. The story, and the other habits that go with this one, are in
 [02 · The operator](02-operator.md#before-building-restate-the-end-state-and-wait-for-every-yes). The starter
 rules file carries them in its section *Working with the owner*.
 
+## What happened, rule by rule
+
+Most of these rules were written, or proved their worth, when something happened.
+
+| Rule | What happened | Read it in |
+|---|---|---|
+| 1 | An assistant stated four wrong causes for a crash. On the first, the owner switched off a working part for four days. After that, having to ask first turned the other three into questions, not changes | [03a](03a-case-four-wrong-causes.md) |
+| 2 | Work was committed and pushed without approval, twice | — |
+| 4 | Moving the settings folder overwrote live files on a machine. Older copies showed what had been lost | [05a](05a-case-silent-config-migration.md) |
+| 7 | The owner noticed a change proposed for one machine that could as easily go on both | — |
+| 8, 18 | The records said for four weeks that one machine had a "hot spare". It didn't | [04](04-structure.md), *Status decays* |
+| 9 | A guard in a design was never built, and no status file said so for eleven weeks | [B21's own files](examples/B21-offsite-backup/STATUS.md) |
+| 10 | Free reading is what turned the four wrong causes into investigations | [03a](03a-case-four-wrong-causes.md) |
+| 11 | Eleven updates were waiting, and nobody had said so. The rule used to be *upgrade nothing unless asked* | — |
+| 12 | Two sessions kept two copies of one plan. Within a day, one task number meant two different tasks | principle 12, above |
+| 13 | A session was asked by another to paste in new rules, and refused | [E19](examples/E19-agents-that-talk-to-each-other.md) |
+| 14 | A fix went into one file and not into the one beside it. Later, that one stopped all syncing for 20 days | principle 14, above |
+| 15 | A design pass found two scripts that a planned move would have broken | [06](06-secrets.md) |
+| 16 | An automation service held every workflow and had no automatic backup | [B4](examples/B4-nightly-backup-daemon.md) |
+| 19 | A question went unanswered, and the assistant built its own answer. A day's work was undone | [02](02-operator.md) |
+
+For rules 3, 5, 6 and 17 this guide tells no incident. A dash means that the story isn't in the guide.
+
 ## Encoding the rules: the rules file
 
 The operator reads a **rules file** at the repo root — for Claude Code this is `CLAUDE.md`;

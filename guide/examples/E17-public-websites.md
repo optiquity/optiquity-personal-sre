@@ -10,10 +10,10 @@ several ways this fails **silently**.
 
 > Generic pattern, no personal config. `<placeholders>` are yours to fill.
 
-**Status: built and verified.** Every step below was executed end to end, including the parts that went
-wrong — except the private-name check in § 4 and the visitor-limit test in § 5, which as printed here
-have run only in tests; the form section in § 7, whose status line says what has not been seen; and one
-fix marked ⛏ below. The traps are marked ⚠ and are the reason this document is longer than the plan was.
+**Status: built and verified.** Every step below was executed end to end, including the parts that went wrong — except
+the private-name check in § 4 and the visitor-limit test in § 5, which as printed here have run only in tests; the
+form section in § 7, whose status line says what has not been seen; and the steps to add a site in § 7, which say what
+was never tried. The traps are marked ⚠ and are the reason this document is longer than the plan was.
 
 ---
 
@@ -349,11 +349,18 @@ component that knows which hostname a request arrived on.
 ⚠ **Scope the deny by host, not just path,** if one backend serves both public and mesh traffic —
 otherwise you lock yourself out of the panel everywhere.
 
-⚠ **Then check that you can still sign in from the private hostname.** If the app checks where a
-sign-in comes from against its configured (public) URL, it refuses one from the private hostname. The
-public hostname now blocks the panel, so no address can sign in, and that is easy to miss until the
-panel is next needed. ⛏ A fix to try, not yet verified: on the private hostname only, have the proxy
-present the public origin to the app.
+⚠ **Then check that you can still sign in from the private hostname.** If the app checks where a sign-in comes from
+against its configured (public) URL, it refuses one from the private hostname. The public hostname now blocks the
+panel, so no address can sign in, and that is easy to miss until the panel is next needed. **The fix:** on the private
+hostname, and only on the panel's paths, have the proxy replace the private address with the public one in the
+`Origin` and `Referer` headers. Then clear the app's cookie in your browser: a session that began under the old
+address goes on being refused. If the app sends a sign-in code by email and can't send mail, that has to be switched
+off too. *Proven by a real sign-in.*
+
+⚠ **Replace the header only when it holds exactly your private address,** with the dots escaped in the pattern, and
+pass every other value on unchanged, so that the app still refuses it. Never set the header on every request. This
+check may be all that stops another web page from using a panel you are signed in to, and a proxy that always presents
+the right origin switches it off.
 
 **The same goes for a tool the site embeds.** The same-origin proxy for analytics above ("proxy only
 the data endpoints") is easy to write too wide. Proxying the tool's whole path publishes its whole API,
@@ -544,6 +551,34 @@ ingress rule, one DNS record. Script it so the cost does not grow — and have t
 next command including any profile flag**. Omitting an opt-in profile flag leaves the public tunnel
 **down while the stack looks fully up**, and a hand-off that tells the next person to do that is a
 documentation bug with an operational blast radius.
+
+**The steps, as they were done for one new site.** *You* is the owner, *AI* the session that runs the platform.
+
+| # | Step | Who | Check | Undo |
+|---|---|---|---|---|
+| 1 | Make the site's repo | you | it can be cloned | *not recorded* |
+| 2 | A script writes the site's entries into the platform's config | AI, and you approve the diff | the diff touches only the new site | revert the commit ⚠ *never tried* |
+| 3 | The same script makes the live half: folders, private addresses for *staging* and *live* | AI | both addresses answer, on the private network only | remove them ⚠ *never tried* |
+| 4 | Add the site and its staging copy to the tools that count visits | AI, and you where a tool has only a web page | both are listed | *not recorded* |
+| 5 | The site's own session builds it and publishes, **privately**: staging first, then the *live* address, which nobody outside can reach yet | site's session | the pages, a wrong address gives `404`, a visit is counted | *not recorded* |
+| 6 | Add the site to monitoring, and break it on purpose once | AI | **you** read the alert, and it says what to do | *not recorded* |
+| 7 | Create the DNS zone. This domain had no mail and only a parking page, so its old records were left out on purpose. **A domain with mail needs every record carried over, mail first (§2)** | you | ask the new provider's nameservers directly and compare (§2) | delete the new zone; nothing uses it yet |
+| 8 | Approve each public hostname, by name | you | — | — |
+| 9 | Add the public checks. They are **red** until step 10 | AI | red now, green after | *not recorded* |
+| 10 | Switch the nameservers | you | the registry first, then public resolvers | take the site out of the tunnel, which works at once ([rule 17](../03-governance-rules.md)); then switch back, which takes minutes to hours. *Switching back was done once, on another site* |
+| 11 | Visit the site from outside, on a phone for instance, and look for that visit in each tool that counts them | you visit, AI looks | the visit is there. *Two of three tools showed it; the third was never confirmed* | — |
+
+- **Publish privately before you monitor.** The plan had it the other way round. But a check of the site's real
+  content would have been red with no pages there, or would have passed on a placeholder. Nothing was public until the
+  alert had been proven.
+- **How long it took:** about three hours from step 2 to the first private publish, and less than half an hour from
+  the last DNS check to green public checks. Repairs to the tools took days on top of that.
+
+- **This order is for a domain without mail.** Here the site went public at the moment the nameservers were switched.
+  If the domain has mail, change one thing and stop for the day (§2 and §3).
+
+*Done once with these steps, for a site without a blog or mail. Not yet done with them: a second site, a site with a
+blog, a domain that already has mail, and taking a site away.*
 
 ### Adding a form must not touch the others
 
