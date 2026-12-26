@@ -10,7 +10,7 @@ agreed:           <YYYY-MM-DD or em-dash>
 ```
 
 > **When this is created, which form to use, and how it is named are governed by
-> [`RULES.md`](RULES.md).** This file owns only *what to think about*.
+> [`RULES.md`](../design/RULES.md).** This file owns only *what to think about*.
 >
 > **Pairs with** `docs/<project>/POSTMORTEM.md`. Sections 2–4 here become the postmortem's
 > §2 and §3 directly — **written once, at the point they are actually known.**
@@ -289,6 +289,6 @@ depends on it until it is. Work that does not depend on it can go ahead.
 ⚠ **Not every change.** A **major** change to the design bumps `design-version` and appends a line
 here; **a small correction — a wrong fact, a stale figure, a typo — is just an edit.** Bumping on
 every fix creates churn and conflicting histories, and a long revision log gets misread. **If it is
-unclear which one this is, ask.** Full rule: [`RULES.md`](RULES.md) D9.
+unclear which one this is, ask.** Full rule: [`RULES.md`](../design/RULES.md) D9.
 
 - **v1 — <date>** — initial design, agreed.

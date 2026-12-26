@@ -1,5 +1,6 @@
 # fleet-update-decisions.conf — updates you decided NOT to take (yet), with the reason and when to
-# look again. Copy to $HOME/.config/fleet-monitoring/fleet-update-decisions.conf.
+# look again. It lives at $HOME/.config/fleet-monitoring/fleet-update-decisions.conf.
+# In a repo that chezmoi applies, change this file THERE, under home/, not the copy in ~/.config.
 #
 # A denial is a durable answer, not an invitation to re-ask next week (guide § 03, principle 11) —
 # but "not now" must not silently become "never". Every decision is listed in the digest, and one
@@ -15,5 +16,6 @@
 #
 # A row with the wrong number of fields, or a revisit that isn't a date or -, is REPORTED.
 
-always-on | <database-image>  | frozen   | the next major migrates the schema irreversibly; wait for a restore-tested backup | <YYYY-MM-DD>
-laptop    | <editor-app>      | self-updating | updates itself; tracked so it is counted, not silent            | -
+# Examples, off:
+# always-on | <database-image>  | frozen   | the next major migrates the schema irreversibly; wait for a restore-tested backup | <YYYY-MM-DD>
+# laptop    | <editor-app>      | self-updating | updates itself; tracked so it is counted, not silent            | -

@@ -1,5 +1,6 @@
 # fleet-nodes.conf — the node inventory fleet-update-check reads.
-# Copy to $HOME/.config/fleet-monitoring/fleet-nodes.conf and edit for your fleet.
+# It lives at $HOME/.config/fleet-monitoring/fleet-nodes.conf.
+# In a repo that chezmoi applies, change this file THERE, under home/, not the copy in ~/.config.
 #
 # One line per node:
 #   role | ssh-target | os | methods [| discovery folders]
@@ -52,8 +53,11 @@
 #     Prefer its per-package read-only query; some "check everything" subcommands
 #     will also ACT on what they find.
 
-always-on | local           | macos    | brew,npm,softwareupdate,uvtool,pipx
-laptop    | <laptop-host>   | macos    | brew,npm,softwareupdate
-gateway   | <gateway-host>  | linux    | apt
-windows   | <windows-host>  | windows  | winget
-nas       | <nas-host>      | synology | not-audited
+# Examples, all off:
+# always-on | local           | macos    | brew,npm,softwareupdate,uvtool,pipx
+# laptop    | <laptop-host>   | macos    | brew,npm,softwareupdate
+# gateway   | <gateway-host>  | linux    | apt
+# windows   | <windows-host>  | windows  | winget
+# nas       | <nas-host>      | synology | not-audited
+
+# This computer. bootstrap-monitoring.sh wrote the row from what it found installed here:

@@ -15,10 +15,10 @@ Opening a project produces all three.
 | [A filled example](https://github.com/optiquity/optiquity-personal-sre/tree/main/guide/examples/B21-offsite-backup) | A real project's status file, in the framework's repo |
 
 **Opening a new project** — the order its design, postmortem, status file and registry row are written
-and landed in: [`../sessions/STARTING.md`](../sessions/STARTING.md) part C. It applies with one session
+and landed in: [`sessions/STARTING.md`](https://github.com/optiquity/optiquity-personal-sre/blob/main/skeleton/sessions/STARTING.md) part C. It applies with one session
 per repo too.
 
-Explained in **[04 · Structure](../../guide/04-structure.md#where-a-project-stands--its-status-file)**.
+Explained in **[04 · Structure](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/04-structure.md#where-a-project-stands--its-status-file)**.
 
 ---
 
@@ -38,7 +38,7 @@ Explained in **[04 · Structure](../../guide/04-structure.md#where-a-project-sta
 - **The registry stays an index.** `PROJECTS.md` keeps one line per project — its status word and a
   summary — and points here for everything else. A registry that holds every project's running notes
   becomes the file every change touches, and with several sessions working at once it becomes the file
-  they all fight over ([`../sessions/`](../sessions/README.md)).
+  they all fight over ([`sessions/`](https://github.com/optiquity/optiquity-personal-sre/blob/main/skeleton/sessions/README.md)).
 - **Checks scheduled inside a session die with it.** The status file's dated list is the record of what
   is due; the schedule is only a convenience.
 

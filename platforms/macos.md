@@ -134,8 +134,9 @@ run by a program macOS has approved, and treat a timeout as unknown.
 
 ## Secret store — Keychain + vaults
 
-- **Keychain** holds per-item secrets; the `security` CLI reads them non-interactively:
+- **Keychain** holds per-item secrets; the `security` CLI stores them, and reads them non-interactively:
   ```sh
+  security add-generic-password -s "<service-name>" -a "$USER" -w    # asks for the password; -w must come last
   security find-generic-password -s "<service-name>" -w      # prints the password
   ```
   This is how a vault-read helper ([06](../guide/06-secrets.md)) unlocks a vault

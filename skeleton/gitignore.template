@@ -70,6 +70,8 @@
 **/*[Tt][Oo][Kk][Ee][Nn]*
 **/*[Ss][Ee][Cc][Rr][Ee][Tt]*
 **/*[Pp][Aa][Ss][Ss][Ww]*
+# …but a project's folder may be called docs/password-manager/: there, only the files are judged by their names.
+!docs/*/
 
 # ── Credential/auth directories for your tools (add yours) ──────────────────
 # .config/<tool>/auth/
@@ -79,6 +81,12 @@
 # A repo can become public, and git history keeps what you committed. Track them deliberately (remove this
 # line) or not at all.
 docs/peer-conversations/
+
+# ── What the health tools write for themselves: it is about one computer ────
+**/*fleet-monitoring/*.state
+**/*fleet-monitoring/*.status
+**/*fleet-monitoring/*.memory
+**/*fleet-monitoring/*.lock
 
 # ── Config-manager local data (holds node identity) ─────────────────────────
 chezmoi.toml

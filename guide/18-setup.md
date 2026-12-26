@@ -79,6 +79,11 @@ your AI CLI (Tier 3) to finish. It does, in order:
    all chezmoi reads ([04 · Structure](04-structure.md#where-files-live--mechanism-not-topic)), and a
    "resume here" plan. It **never overwrites a file that already exists**; it lists what it kept, and
    warns if your own `.gitignore` would let a common secret file through.
+   For the first day it adds two more things: a **scan for secrets** that git runs before each commit in that
+   clone ([06 · Secrets](06-secrets.md#verifying-the-discipline-holds)), and, in `home/`, **tools that say what
+   is out of date, check this computer's health and make a backup**
+   ([`skeleton/monitoring/`](../skeleton/monitoring/README.md)). chezmoi installs the tools when you apply, and
+   none of them runs before you start it. A repo that is already in use gets the scan, not the tools.
 5. **Hands off.** It tells you to open your AI CLI in the new repo, which resumes from the plan.
 
 It commits and pushes nothing, and it is safe to re-run. Installs and repo creation ask first —
@@ -125,17 +130,17 @@ Recommended next steps, in rough order:
    map the new node to a role, apply.
 5. **Add optional tools** ([07](07-tools-requirements.md)) — a container runtime, automation,
    browser skills — as specific projects need them, never preemptively.
-6. **Stand up health checks + the update digest** ([E16](examples/E16-fleet-health-and-alerting.md))
-   — the point at which the system starts telling *you* things instead of waiting to be asked.
-   `skeleton/monitoring/bootstrap-monitoring.sh` installs the tools and seeds the config; you add
-   an SMTP credential and your node list. Worth doing as soon as anything runs unattended.
+6. **Give the health checks + the update digest a mail account and a schedule**
+   ([E16](examples/E16-fleet-health-and-alerting.md)) — the point at which the system starts telling *you*
+   things instead of waiting to be asked. A new repo has the tools already; you add an SMTP credential, your
+   other nodes and the timers. Worth doing as soon as anything runs unattended.
 
 ## Verifying your setup
 
 You're set up correctly when:
 
 - The operator reads your rules at session start and **pauses** before material actions.
-- `git status` is clean of anything sensitive; a secret-scan of the repo finds **nothing**
+- `git status` is clean of anything sensitive; `bash scripts/grep-guard.sh --secrets` finds **nothing**
   ([06 · Secrets](06-secrets.md)).
 - A config change flows edit → commit → apply → verify without hand-editing any machine.
 - Your registry answers "what's going on" without you reciting it from memory.

@@ -275,7 +275,9 @@ synthetic inputs, and make its state path overridable so you can.
 
 ## Bootstrap
 
-On the always-on node:
+**A repo made by `bootstrap.sh` has the tools already**, in `home/`: chezmoi installs them, and
+`docs/onboarding/PLAN.md` walks through the first digest, a backup, mail and the schedules. Without such a repo,
+on the always-on node:
 
 ```sh
 skeleton/monitoring/bootstrap-monitoring.sh --with-timer

@@ -1,5 +1,6 @@
 # managed-settings.conf — every setting you DECIDED to keep, read LIVE on its node by the `settings` check
 # in local-checks.conf:   settings | managed settings | ~/.config/fleet-monitoring/managed-settings.conf
+# In a repo that chezmoi applies, change this file THERE, under home/, not the copy in ~/.config.
 #
 # One line per setting:
 #   <node> | <setting> | <reader> <args> | <expected> | <since> | <decided by / why>

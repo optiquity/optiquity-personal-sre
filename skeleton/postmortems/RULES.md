@@ -68,7 +68,7 @@ machine names, addresses, serials or paths.
 **The public artifact is a case study. The postmortem is its private source.**
 
 > If you keep a public repo, pair this with a secret-scanning pre-commit hook. See
-> [19 · Public/shared repos](../../guide/19-sharing.md) — a guard that fails closed is what
+> [19 · Public/shared repos](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/19-sharing.md) — a guard that fails closed is what
 > makes publishing safe, not care alone.
 
 ## R7 · Work on a published repo is postmortemed in the private one

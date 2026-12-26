@@ -16,6 +16,8 @@ here is **notify-only**: it surfaces work and raises alarms, it never auto-mutat
    upgrades break confusingly (`fleet-install-audit`).
 5. **Failure email** — a standalone SMTP path (e.g. an app password) shared by all of them, so
    alerting still fires when the rest of the stack is down (`fleet-mail`).
+6. **A first backup** — the folders you name, in one dated archive that is restored and compared before it
+   is kept (`fleet-backup`). The one tool here that writes something you asked for: the archive.
 
 The worked narrative is **[`guide/examples/E16-fleet-health-and-alerting.md`](../../guide/examples/E16-fleet-health-and-alerting.md)**. This folder is the parts.
 
@@ -27,6 +29,7 @@ The worked narrative is **[`guide/examples/E16-fleet-health-and-alerting.md`](..
 | `fleet-update-check` | the digest; reads `fleet-nodes.conf`; notify-only; local + SSH nodes. Also **reconciles** declared install methods against what is actually installed, and reports anything present-but-undeclared — a hand-maintained list only ever contains what someone remembered to add |
 | `fleet-local-check` | local-only probes Gatus can't reach; reads `local-checks.conf`; email on state change |
 | `backup-compare` | a weekly comparison of a backup's source with its store, from its own listings; writes a state file the `backup-compare` check reads (§ Backups) |
+| `fleet-backup` | a small backup that restores each archive it makes and compares every file; writes the status file the `backup` check reads (§ A first backup) |
 | `fleet-install-audit` | generalized install-method conflict detector across nodes; email on state change |
 | `fleet-container-check` | pinned container images with a newer upstream release (read-only; folded into the digest) |
 | `fleet-install-audit.plist.template` | after-install WatchPaths trigger (runs the audit `--local`) |
@@ -35,6 +38,7 @@ The worked narrative is **[`guide/examples/E16-fleet-health-and-alerting.md`](..
 | `fleet-composes.conf.template` | the compose stacks to check for image updates (reconciled against discovery) |
 | `fleet-nodes.conf.template` | your node inventory (`role | ssh-target | os | methods [| discovery folders]`) |
 | `local-checks.conf.template` | typed local checks (`service`, `mount`, `http`, `command`, `hash`, `synclag`, `prompts`, `settings`, `backup`, `backup-compare`) and the `solo` / `away` directives |
+| `fleet-backup.conf.template` | what `fleet-backup` copies, where to, and how many archives it keeps |
 | `backup-compare.conf.template` | what `backup-compare` compares: the source, the store, the AWS profile it lists with, the backup's filter file |
 | `managed-settings.conf.template` | the settings registry the `settings` check reads: the readers, the row format, examples |
 | `fleet-local-check.plist.template` | launchd timer for the local probe (every 15 min) |
@@ -45,14 +49,29 @@ The worked narrative is **[`guide/examples/E16-fleet-health-and-alerting.md`](..
 | `gatus-smtp.dropin.conf` | systemd drop-in so Gatus loads the SMTP env |
 | `fleet-update-check.plist.template` | launchd weekly timer (macOS always-on node) |
 | `fleet-security-check.plist.template` | launchd daily timer for `fleet-update-check --security` (09:30) |
-| `bootstrap-monitoring.sh` | installs the tools + seeds config/secret stubs (+ optional timer) |
+| `fleet-backup.plist.template` | launchd daily timer for `fleet-backup` (12:30, or at the next wake) |
+| `bootstrap-monitoring.sh` | puts the tools and their config in your repo (`--repo`), or straight onto this computer; loads the timers (`--with-timer`, `--timers-only`) |
 
 ## Quick start (the update digest + failure email)
 
-On your **always-on** node (the one that can SSH to the rest of the fleet):
+**If `bootstrap.sh` made your repo, the tools are in it**, under `home/`, and chezmoi installs them; follow
+`docs/onboarding/PLAN.md` there. To add them to a repo you already have, whose `.chezmoiroot` says `home`:
 
 ```sh
-./bootstrap-monitoring.sh --with-timer          # installs the 5 tools, seeds config, loads the timers
+./bootstrap-monitoring.sh --repo <your repo> --role <this computer's role>    # uncommitted; keeps what is there
+```
+
+⚠ chezmoi then installs them on **every** computer that applies that repo, over any settings of the same name there. If
+it serves several, keep them off the others first, with a condition in `home/.chezmoiignore`
+([05 · chezmoi](../../guide/05-chezmoi.md)).
+
+**Every example row in the config files is off.** Two things are filled in: this computer's row in
+`fleet-nodes.conf`, with the update methods found on it, and one health check, whether the disk is nearly full.
+
+**Without such a repo,** on your **always-on** node (the one that can SSH to the rest of the fleet):
+
+```sh
+./bootstrap-monitoring.sh --with-timer          # installs the tools, seeds config, loads the timers
 $EDITOR ~/.config/fleet-monitoring/mail.env         # SMTP_PASSWORD + from/to (chmod 600)
 $EDITOR ~/.config/fleet-monitoring/fleet-nodes.conf # your nodes
 fleet-mail --kind Report --source Test --text "hello" --body "it works"   # confirm mail works
@@ -295,6 +314,76 @@ Two gotchas worth internalizing (both cost real debugging):
   "clean" while days behind. Name the sync job and it also checks that the job's last run
   succeeded, because a fresh fetch followed by a failed apply passes every fetch-based check.
 
+## A first backup: `fleet-backup`
+
+For a computer's documents and settings, on the day you set it up. Name the folders, and a disk or a share to copy them
+to, in `fleet-backup.conf`:
+
+```
+to      | /Volumes/Backup/archives
+include | ~/Documents
+exclude | node_modules
+exclude | ~/Documents/Old videos
+keep    | 14
+```
+
+```sh
+fleet-backup --dry-run      # how many files, how much, where to, what is left out; writes nothing
+fleet-backup
+```
+```
+copied:       1204 file(s), 310.4 MB, to /Volumes/Backup/archives/fleet-backup-laptop-7f3a9c-20300115-123000.tar.gz (120.9 MB)
+restore test: all 1204 came back identical
+kept:         3 archive(s) of this computer, of at most 14
+```
+
+**It proves each archive before keeping it.** It restores the whole archive into a scratch folder, with the `tar`
+command you would type yourself, and compares every file and link with what it read. If one is missing, extra or
+different, or a file changed or a disk went away while it was being copied, the run fails, the new archive is deleted
+and the older ones stay. Only after a success does it delete its own oldest archives beyond the number you keep.
+
+**It says what it could not copy.** A file or folder it can't read fails the run before anything is copied, and all of
+them are listed at once. A share mounted inside a folder is left out, and named: give it a row of its own if you want it.
+An `exclude` row with a path that matches nothing is named too, since it is usually a typing mistake.
+
+**It refuses a folder on the same disk** as what it copies, because one dead disk would take both. It also refuses one on
+the disk that holds your home folder or the system: that is what the empty folder of a backup disk looks like when the
+disk isn't connected. `same-disk | yes` allows both. ⚠ Two partitions of one disk look like two disks.
+
+**Several computers can share one config and one folder.** Each archive is named after the config, the computer and
+six characters made from its hardware's or system's own number, and each computer deletes only its own. When you
+replace a computer, the old one's archives stay until you delete them. A second config, such as
+`before-a-change.conf`, has its own archives and its own status file (`--config`).
+
+**To get something back,** always into a new folder. In there, each file is under its full path:
+
+```sh
+mkdir ~/restored && tar -xzf <archive> -C ~/restored
+```
+
+**To be told when it fails or stops running,** turn on this row in `local-checks.conf`, with the hours that fit how often
+it runs. It only works if the health check itself runs on a schedule:
+
+```
+backup | my backup | ~/.config/fleet-monitoring/fleet-backup.status | 36
+```
+
+What it is not:
+
+- **Encrypted.** Keep the archives where only you can read them, and never in a repo.
+- **For a media library, or a program's live files.** Each archive is a full copy, and a file that a program keeps
+  changing (a database, a browser's profile) fails the run: exclude it, use that program's own export, and copy that.
+- **Off-site.** The next section and [B21](../../guide/examples/B21-offsite-backup-to-cold-storage.md) are about the
+  copy that survives a fire.
+- **A test of the disk itself.** The restore runs right after the copy, and the computer may still have the archive in
+  memory. Now and then, open a file from an **old** archive.
+- **A copy of a Mac's extra notes on a file,** such as Finder tags. Contents, names, dates, permissions and links are
+  kept.
+
+*New here: written for this starter, not taken from the source fleet, so it has no history of real nights yet. Tested
+on macOS and Linux with real files, with 23 of the planted defects. Tried only by renaming a folder halfway, not with a
+real disk or share: one that disappears during the copy. Not tested: files that iCloud keeps only online.*
+
 ## Backups: read the backup's own verdict, and check it from outside
 
 When a backup stops, nothing anyone looks at changes, and a sync tool's *complete* means complete for the
@@ -303,7 +392,7 @@ backup. Run both on a machine that is neither the source nor the store, so neith
 its own state.
 
 **`backup | <name> | <[host:]status file> | <max hours> [| <stall hours>]`** reads the backup's own status
-file on every run. The skeleton has no backup tool, so this is the contract your backup must meet: `KEY=value`
+file on every run. `fleet-backup` writes one. For any other backup, this is the contract to meet: `KEY=value`
 lines, written to a temporary file and renamed into place, so a reader never sees half a file.
 
 | Key | Value |
@@ -369,7 +458,7 @@ scheduled job's `PATH` often lacks the directory `aws` is in (Homebrew's, on a M
 agent, so give it a full `PATH` and a key that loads without one; run it once from the scheduler before you
 rely on it.
 
-*Tested by the suite, and a test's assertion catches every planted defect (`tests/test_tools.py --mutants`);
+*Tested by the suite, and a test's assertion catches every planted defect in the two checks (`tests/test_tools.py --mutants`);
 the remote listing's test needs GNU find, so it runs in CI and is skipped on macOS. The backup tests also
 pass under macOS's built-in Python 3.9, whose date parser reads neither `Z` nor `+0000` by itself (the tool
 rewrites both; a test makes CI's newer parser refuse them the same way).

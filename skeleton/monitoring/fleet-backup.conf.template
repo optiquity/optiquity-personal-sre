@@ -1,0 +1,28 @@
+# fleet-backup.conf — what fleet-backup copies, and where to. It lives at
+# $HOME/.config/fleet-monitoring/fleet-backup.conf. Until `to` and `include` are filled in, the tool says so
+# and does nothing.
+# In a repo that chezmoi applies, change this file THERE, under home/, not the copy in ~/.config.
+#
+#   to        | <folder>            it must exist: a missing one is a disk or a share that isn't connected
+#   include   | <file or folder>    as many rows as you like; ~ is your home folder
+#   exclude   | <what>              a file or folder name, anywhere (node_modules, *.iso) · a full path
+#                                   (~/Documents/Old) · a path inside an include (work/old)
+#   keep      | <n>                 how many archives to keep, for each computer; each is a full copy
+#   same-disk | yes                 allow the archive on the disk it protects: enough to undo a mistake,
+#                                   no protection against that disk dying
+#
+# Start with what you couldn't download again: documents, pictures you keep here, the settings no repo holds.
+# ⚠ The archive is not encrypted. Keep it where only you can read it, and never in a repo.
+# ⚠ A file that a program keeps changing (a database, a browser's profile) fails the run: exclude it, and use the
+#   program's own export.
+
+keep    | 14
+# to      | /Volumes/<your-backup-disk>/backups
+# include | ~/Documents
+# include | ~/Pictures/<an-album>
+
+# A Mac's sidecar files: its own tar reads them as notes about another file, so they never come back as files.
+exclude | ._*
+exclude | .DS_Store
+exclude | node_modules
+exclude | __pycache__

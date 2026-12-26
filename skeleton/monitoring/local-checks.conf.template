@@ -1,5 +1,6 @@
 # local-checks.conf — typed checks fleet-local-check runs on THIS node (things a remote
-# health page can't reach). Copy to $HOME/.config/fleet-monitoring/local-checks.conf and edit.
+# health page can't reach). It lives at $HOME/.config/fleet-monitoring/local-checks.conf.
+# In a repo that chezmoi applies, change this file THERE, under home/, not the copy in ~/.config.
 #
 #   type | name | arg …
 #     service | <name> | <launchd-label | systemd-unit>     is that service running?
@@ -26,7 +27,7 @@
 # a row become a FAIL that says "could not determine state" (guide § 17). A line that doesn't parse is
 # reported as a failing check, never silently skipped.
 #
-# Replace these examples with your fleet's local-only concerns. Notes:
+# Add your own local-only concerns below the notes:
 #  - `mount` never reads INSIDE the share — on macOS a scheduled job's first read inside it can raise a
 #    privacy prompt that waits until someone answers (platforms/macos.md). It checks the mount point +
 #    table (retried; an unreadable table is UNKNOWN, not "unmounted"). It catches "unmounted", not
@@ -48,9 +49,16 @@
 #  - a `service` with NO listening port (an outbound bridge/agent) is exactly what a remote
 #    prober misses — check it here.
 
-service | bridge daemon    | com.example.some-bridge
-mount   | media share      | /path/to/your/mount
-http    | gatus cross-ping | https://<gatus-host>/
+# On from the first day, on any Mac or Linux computer: is the disk with your home folder nearly full?
+command | disk space | p=$(df -P "$HOME" | awk 'NR==2 {print $5+0}'); [ -n "$p" ] || exit 3; echo "$p% full" >&2; [ "$p" -lt 90 ]
+
+# Turn this on once fleet-backup.conf names your folders and one backup has run (36 h allows one missed day):
+# backup | my backup | ~/.config/fleet-monitoring/fleet-backup.status | 36
+
+# Examples, all off:
+# service | bridge daemon    | com.example.some-bridge
+# mount   | media share      | /path/to/your/mount
+# http    | gatus cross-ping | https://<gatus-host>/
 # command | workflows active | test "$(sqlite3 ~/.app/db 'select count(*) from wf where active=1')" -ge 1
 # command | batch last-run   | test "$(docker inspect -f '{{.State.ExitCode}}' <container>)" = 0
 # hash    | gateway relay    | gateway:/usr/local/bin/<relay> | ~/.local/share/chezmoi/<path>/relay

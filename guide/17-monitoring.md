@@ -424,19 +424,19 @@ fails.*
 
 ```sh
 python3 skeleton/monitoring/tests/test_tools.py            # first: the tests on the tools as they are
-python3 skeleton/monitoring/tests/test_tools.py --mutants  # then: 32 defects, one at a time, in copies of the tools
+python3 skeleton/monitoring/tests/test_tools.py --mutants  # then: 55 defects, one at a time, in copies of the tools
 ```
 
-The second takes under a minute and prints a line per defect, such as:
+The second takes a minute or two and prints a line per defect, such as:
 
 ```
   caught      a stale ok accepted  (fleet-local-check, BackupReadBack)
-32 planted defects, 0 survived
+55 planted defects, 0 survived
 ```
 
-Know what that proves. The defects are in two of the starter tools, `fleet-local-check` and `backup-compare`; the
-other monitoring tools have none. *Caught* means that some check in the named group failed, not that the one you would
-expect did. And run the plain tests first: a suite that already fails would catch everything.
+Know what that proves. The defects are in three of the starter tools, `fleet-local-check`, `backup-compare` and
+`fleet-backup`; the other monitoring tools have none. *Caught* means that some check in the named group failed, not
+that the one you would expect did. And run the plain tests first: a suite that already fails would catch everything.
 
 ### Run every test every night
 
@@ -767,6 +767,12 @@ corruption — an alarming failure for a boring cause. Check existence first, th
 ⚠ **Transfer tooling is not uniform.** Appliance-class targets (NAS units, embedded devices) often
 accept `ssh` but not `scp`/`sftp`. Use whatever the backup job itself uses; if the job can write
 there, that path works.
+
+**For a computer's own documents and settings, the starter does steps 2 to 4 every time it runs.**
+[`fleet-backup`](../skeleton/monitoring/README.md#a-first-backup-fleet-backup) restores each archive it makes
+into a scratch folder, with the same `tar` you would use, and compares every file before it keeps the archive.
+What it can't do for you is step 1: once in a while, take an **old** archive from the backup disk and open a file
+from it.
 
 **Record the result with a date.** "Restore-tested" with no date decays into a claim nobody can
 check — and the next person has to redo it anyway to find out.

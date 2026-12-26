@@ -81,48 +81,25 @@ Work through these phases with me, one at a time, confirming before moving on:
    will add, and with my ok run it on my clone, giving every answer as an option:
      <framework folder>/bootstrap.sh --no-create-repo --dir <my clone> --repo-name <name> \
        --role <role> --git-host <my git host> --git-user <me>
-   It adds an ignore list for secrets, the rules file, the project registry, the playbook, the
-   design, postmortem and status templates, a home/ folder for my settings, and this setup's own
-   plan. It overwrites nothing and commits nothing. Show me what it kept and any warning it gave.
+   It adds an ignore list for secrets and a scan for them that git runs before each commit, the
+   rules file, the project registry, the playbook, the design, postmortem and status templates, a
+   home/ folder for my settings with a few health, update and backup tools in it, and this setup's
+   own plan. It overwrites nothing and commits nothing. Show me what it kept and any warning it
+   gave.
 
 3. RULES FIRST. Fill in the rules file it added (CLAUDE.md; for Codex, make AGENTS.md from
-   skeleton/AGENTS.md.template) for my repo and role — in ROLES and PLACEHOLDERS, never
-   hard-coding machine names. These rules govern everything you do next, including your approval
+   skeleton/AGENTS.md.template) for my repo and role — by ROLE, never by a
+   machine's name. These rules govern everything you do next, including your approval
    gates. Show it to me and get my ok. Write my answers so far into docs/onboarding/DESIGN.md and
    mark step 1 done in docs/onboarding/PLAN.md. Make the initial commit and push it (with my
    approval). Then have me reopen you in my repo's folder, so the rules load by themselves from
-   now on, and carry on from docs/onboarding/PLAN.md.
+   now on. The next session finds its way from there.
 
-4. STRUCTURE. Show me the project registry (PROJECTS.md), the playbook, and docs/onboarding: this
-   setup's plan, design, status file and postmortem. Explain the status words. Keep those files
-   up to date as we go, and offer a status dashboard later (guide/04-structure.md).
-
-5. PERMISSIONS. Recommend a permission preset for my role (cautious/standard/trusting) and help
-   me apply it to the CLI settings. Explain that even "trusting" never auto-approves pushes,
-   deletes, deploys, or service bootstraps.
-
-6. SECRETS. Go through the two ignore files with me (.gitignore and home/.chezmoiignore) and add
-   the credential files my own tools use. Set up my secret store for the platform, and a runtime
-   env file if needed. Confirm the "zero secrets in git" invariant. Never put a secret in a
-   tracked file.
-
-7. CONFIG MANAGER. Help me install and initialize chezmoi against my repo: set my node's role and
-   non-secret data (from chezmoi.toml.example), and explain the dev-clone -> prod-source ->
-   pull+apply flow. My settings go in home/, the only folder chezmoi reads. Do NOT apply anything
-   to the machine without showing me the diff + approval.
-
-8. (OPTIONAL) MCP: ask which external capabilities I need (git host, filesystem, ...) and help me
-   configure them from the templates — no tokens in committed config, filesystem scopes limited.
-
-9. (OPTIONAL) NETWORKING, if multi-node: help me generate an SSH key (key-only, no passwords),
-   set up the private mesh (Tailscale), and record the SSH access edges I actually need.
-
-10. FIRST PROJECT. Help me track one real thing I'm working on as a project in the registry with
-    a plan doc — to exercise the whole loop.
-
-11. VERIFY. Confirm: you pause before material actions; a secret-scan of my repo finds nothing; a
-    config change flows edit->commit->apply->verify without hand-editing the machine; the
-    registry answers "what's going on" without me reciting it.
+4. THE REST is docs/onboarding/PLAN.md, from step 2: one step at a time, in its order, each with my
+   ok, marked done there and in STATUS.md. It covers the rules and your permissions, secrets, the
+   config manager (chezmoi), what is out of date on this computer, a first backup and a file
+   restored from it, mail and a schedule, MCP, a second computer, a first real project, a check of
+   the whole, and closing. If I skip an optional step, write that down.
 
 Throughout: use the framework's guide/ sections as your reference for the WHY, and the
 platforms/<os>.md spoke for the HOW. When a step is version-control or material, describe
@@ -134,7 +111,7 @@ exactly what you'll do and wait for my go. Start with phase 0 now.
   file is `AGENTS.md`, and permission/MCP config lives in `~/.codex/config.toml` (see
   `skeleton/mcp/codex.mcp.toml`). Where an equivalent isn't obvious, tell the operator to "adapt
   here" — `guide/` is CLI-agnostic. (Config-location table: `guide/12-agents-skills.md`.)
-- **The operator honors the gates from step 3 on** — because the first real thing it does is put
+- **The operator honors the gates from phase 3 on** — because the first real thing it does is put
   the rules in place. It won't push, apply, or create remote artifacts without your go.
 
 Prefer to run things yourself, or want to understand the machinery? Use **Tier 2**
@@ -159,10 +136,10 @@ Set these up first (or let the AI path / `bootstrap.sh` help). Full detail:
 | Tool | Why |
 |---|---|
 | **GitHub CLI (`gh`) + GitHub auth** | lets setup create your repo + lets the operator manage repos/PRs. **The more permission you grant the token, the more the operator can do once you approve** — a read-only token means it drafts and you push; a token that can create repos / merge PRs means it does those itself after your yes. The rules make it ask; the token decides how far a mistake could reach. Same convenience-vs-blast-radius trade-off as the permission presets (`guide/10-permissions.md`). Grant deliberately. |
-| **A backup target** | governance requires "back up before apply" (Rule 4). Decide where — a local dir, an external disk, a NAS — before you apply config. |
+| **A backup target** | governance requires "back up before apply" (Rule 4), and your new repo comes with `fleet-backup`, which copies the folders you name and proves the copy by restoring it. Decide where — an external disk or a NAS; the same disk is fine only for the copy before a change. |
 | **`jq`** | JSON parsing (handy with `gh` and scripts). |
 | **Node.js + npm/npx** | many **MCP servers** launch via `npx` (others are native binaries or Docker — e.g. GitHub's official server). The reference AI CLI installs natively and does not need it. |
-| **Python 3** | the monitoring starter tools are Python — standard library only, no packages to install. (The website deploy script is bash.) |
+| **Python 3** | the health, update and backup tools in your new repo are Python — standard library only, no packages to install; the one that comes with a Mac's developer tools is enough. (The website deploy script is bash.) |
 
 ### Hard — only if multi-node
 | Requirement | Why |
@@ -177,9 +154,9 @@ Set these up first (or let the AI path / `bootstrap.sh` help). Full detail:
   deprecated community `@modelcontextprotocol/server-github`). Plus filesystem, docs, browser,
   and more.
 - A container runtime · an automation runtime · the multi-node coordination layer.
-- **Health checks + alerting** — an SMTP credential (an app password is fine) and a health checker,
-  so the system mails you when something breaks or falls behind. Ready to run in
-  `skeleton/monitoring/`; narrated in `guide/examples/E16-fleet-health-and-alerting.md`.
+- **Health checks + alerting** — an SMTP credential (an app password is fine) lets the tools in your
+  repo mail you when something breaks or falls behind; a health checker on a second computer watches
+  what they can't. Both are in `skeleton/monitoring/`; narrated in `guide/examples/E16-fleet-health-and-alerting.md`.
 
 ---
 
@@ -196,11 +173,12 @@ framework repo, and it commits nothing.
    ./bootstrap.sh --repo-name my-sre --dir ~/code/my-sre --role workstation
    ```
    It will: check prerequisites → (if your `gh` auth allows, after a y/N prompt) **create your
-   private repo** → **seed it (uncommitted)** with an ignore list that keeps secrets out of git, a
-   rules file, a project registry, a starter **playbook** (the layered entrypoint), the design,
-   postmortem and status practice, peer messaging, a `home/` folder for the settings chezmoi applies, and an
-   onboarding "resume here" doc. It **never overwrites a file that already exists.** If `gh` can't
-   create the repo, it tells you exactly what's missing and prints the manual steps. Already
+   private repo** → **seed it (uncommitted)** with an ignore list that keeps secrets out of git and a
+   scan for them before each commit, a rules file, a project registry, a starter **playbook** (the
+   layered entrypoint), the design, postmortem and status practice, peer messaging, a `home/` folder for
+   the settings chezmoi applies, with the health, update and backup tools in it, and an onboarding
+   "resume here" doc. It **never overwrites a file that already exists**, and runs none of the tools. If
+   `gh` can't create the repo, it tells you exactly what's missing and prints the manual steps. Already
    created and cloned it yourself? `./bootstrap.sh --no-create-repo --dir <your-clone>` seeds it.
    Note: `--yes` accepts every default **and** answers yes to installs and repo creation.
 3. **Continue in YOUR repo.** When bootstrap finishes, open your AI CLI **in the new repo's
@@ -212,8 +190,8 @@ framework repo, and it commits nothing.
    offers the next steps (referencing this guide). Its first proposed action is your **initial
    commit** — approve it to exercise the governed loop.
 4. **Finish onboarding** — the session walks you through: first commit → the rules and your
-   permission posture → secrets → config manager → (optional) MCP and multi-node → your first real
-   project. Details live in
+   permission posture → secrets → config manager → what is out of date on this computer → a first
+   backup, restored → (optional) mail, MCP and multi-node → your first real project. Details live in
    the seeded `docs/onboarding/PLAN.md`.
 
 ---
@@ -222,7 +200,8 @@ framework repo, and it commits nothing.
 
 You're done when:
 - The operator reads your rules at session start and **pauses** before material actions.
-- A secret-scan of your repo finds **nothing** (`guide/06-secrets.md`).
+- `bash scripts/grep-guard.sh --secrets`, run in your repo, finds **nothing** (`guide/06-secrets.md`).
+- **You have opened a file that came back from your own backup.**
 - A config change flows edit → commit → apply → verify **without hand-editing any machine**.
 - Your `PROJECTS.md` answers "what's going on" without you reciting it.
 - If you set up alerting: **a deliberately-failed check actually emails you.** Green endpoints

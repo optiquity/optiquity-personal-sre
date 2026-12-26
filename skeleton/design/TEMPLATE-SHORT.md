@@ -10,11 +10,11 @@ agreed:           <YYYY-MM-DD or em-dash>
 ```
 
 > **When this is created, which form to use, and how it is named are governed by
-> [`RULES.md`](RULES.md).** Sections 2–3 become the postmortem's §2 and §3.
+> [`RULES.md`](../design/RULES.md).** Sections 2–3 become the postmortem's §2 and §3.
 >
 > **Use the short form for small, reversible, low-blast-radius work.** If any answer below
 > turns out to be long, uncertain, or uncomfortable — **switch to
-> [`TEMPLATE-LONG.md`](TEMPLATE-LONG.md).** Discovering that is the form doing its job, not a
+> [`TEMPLATE-LONG.md`](../design/TEMPLATE-LONG.md).** Discovering that is the form doing its job, not a
 > failure.
 
 ---
@@ -163,6 +163,6 @@ answered is still open: ask again, and build nothing that depends on it until it
 ⚠ **Not every change.** A **major** change to the design bumps `design-version` and appends a line
 here; **a small correction — a wrong fact, a stale figure, a typo — is just an edit.** Bumping on
 every fix creates churn and conflicting histories, and a long revision log gets misread. **If it is
-unclear which one this is, ask.** Full rule: [`RULES.md`](RULES.md) D9.
+unclear which one this is, ask.** Full rule: [`RULES.md`](../design/RULES.md) D9.
 
 - **v1 — <date>** — initial design, agreed.

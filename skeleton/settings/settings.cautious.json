@@ -6,6 +6,7 @@
     ],
     "deny": [
       "Read(./**/.env)",
+      "Read(~/.config/fleet-monitoring/mail.env)",
       "Read(./**/.env.*)",
       "Read(./**/*.key)",
       "Read(./**/*.pem)",

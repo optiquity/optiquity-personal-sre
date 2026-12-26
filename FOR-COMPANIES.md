@@ -18,7 +18,7 @@ that one person. Most of what is missing follows from this.
 | Every claim about a system carries its evidence, or the word *unverified* | [03, principle 18](guide/03-governance-rules.md#18-a-claim-about-system-state-carries-its-evidence-or-its-doubt) |
 | A design before the work, a postmortem opened with it, and a status file anyone can continue from | [one complete project](guide/examples/B21-offsite-backup/README.md) |
 | An alarm counts only once someone has seen it fire, and a test only once it has been seen to fail | [17 · Monitoring](guide/17-monitoring.md) |
-| No secrets in version control: a new repo starts with a list that blocks the usual files. A scanner is included, and you add it yourself | [06 · Secrets](guide/06-secrets.md) |
+| No secrets in version control: a new repo starts with a list that blocks the usual files. A scan for known kinds of key and password runs before each commit, in every clone where it is turned on | [06 · Secrets](guide/06-secrets.md) |
 | Limits on what the assistant can do, whatever it decides | [10 · Permissions](guide/10-permissions.md) |
 
 ## What a team would have to add

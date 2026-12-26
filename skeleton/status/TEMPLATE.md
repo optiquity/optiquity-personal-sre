@@ -10,7 +10,7 @@ template:      1.0
 > **Created when the project opens**, beside its `DESIGN.md` and `POSTMORTEM.md`, by the same action.
 > Written by the session working on the project; read first by any session that picks it up — **if the
 > session that wrote it ended an hour ago, this file alone must be enough.** When, where and who:
-> [`../status/RULES.md`](../status/RULES.md); why: [04 · Structure](../../guide/04-structure.md#where-a-project-stands--its-status-file).
+> [`../status/RULES.md`](../status/RULES.md); why: [04 · Structure](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/04-structure.md#where-a-project-stands--its-status-file).
 > In the copy, delete this note and the template's revision log at the end.
 
 **Summary:** <one line — the same line the registry shows>
@@ -29,7 +29,7 @@ template:      1.0
 
 | # | Item | Who | Needs | State |
 |---|---|---|---|---|
-| 1 | <what> | <operator / session> | <what it waits for> | <— / waiting / ✅ date> |
+| 1 | <what> | <owner / session> | <what it waits for> | <— / waiting / ✅ date> |
 
 ## Dated items
 
@@ -42,7 +42,7 @@ template:      1.0
 
 ## Machines and services it changes
 
-<!-- The lock names this project takes (`locks/<resource>--<project>.md`, see `locks/README.md`), and
+<!-- The lock names this project takes (`locks/<resource>--<project>.md`, see `locks/README.md`; only if several sessions share this repo), and
      what it deploys; or "none". -->
 
 ## Documents

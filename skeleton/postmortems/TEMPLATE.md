@@ -10,7 +10,7 @@ template-version:   1.3        # which template version it was written against
 ```
 
 > **When this is created, where it lives, and how it is named are governed by
-> [`RULES.md`](RULES.md).** This file owns only *how to write it*.
+> [`RULES.md`](../postmortems/RULES.md).** This file owns only *how to write it*.
 >
 > **Supporting record:** link the project's working docs here. This document is the
 > *structured retrospective* — it points at the operational record rather than restating it.

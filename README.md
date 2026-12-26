@@ -59,18 +59,18 @@ change nothing; the third makes one folder. **On a phone?** Read a story instead
 git clone https://github.com/optiquity/optiquity-personal-sre.git && cd optiquity-personal-sre
 ```
 
-**1. The guard that keeps private details out of a public repo.** It plants leaks of 17 kinds, several ways each, and
-has to catch every one. About 20 seconds.
+**1. The guard that keeps private details out of a public repo.** It plants leaks of 41 kinds, several ways each, and
+has to catch every one. About half a minute.
 
 ```sh
 bash scripts/grep-guard.sh --self-test
 ```
 ```
-grep-guard self-test: ALL 66 PASS
+grep-guard self-test: ALL 142 PASS
 ```
 
-**2. Monitoring that has been seen to fail.** It breaks copies of two of the health tools in 32 ways, one at a time,
-and shows that the tests notice each. About a minute.
+**2. Monitoring that has been seen to fail.** It breaks copies of three of the health tools in 55 ways, one at a time,
+and shows that the tests notice each. A minute or two.
 
 ```sh
 python3 skeleton/monitoring/tests/test_tools.py --mutants
@@ -78,20 +78,28 @@ python3 skeleton/monitoring/tests/test_tools.py --mutants
 ```
   caught      an empty source read as all backed up  (backup-compare, …)
   …
-32 planted defects, 0 survived
+55 planted defects, 0 survived
 ```
 
-**3. The repo you would start with:** the rules your assistant follows, a project list and the first steps. A few
-seconds. It makes one folder on your computer and nothing on GitHub, and you can delete the folder afterwards. If a
-tool it needs later is missing, such as chezmoi, it says so and may offer to install it. Press Enter for *no*: the
-folder is made anyway.
+**3. The repo you would start with:** the rules your assistant follows, a project list, a scan for secrets, a few
+health and backup tools, and the first steps. A few seconds. It makes one folder on your computer and nothing on
+GitHub, and you can delete the folder afterwards. If a tool it needs later is missing, such as chezmoi, it says so and
+may offer to install it. Press Enter for *no*: the folder is made anyway.
 
 ```sh
 git init -q ~/try-personal-sre
 ./bootstrap.sh --no-create-repo --dir ~/try-personal-sre --repo-name try-personal-sre --role workstation --git-user you
 ```
 
-Then open `~/try-personal-sre/CLAUDE.md`. Those are the rules, each with its reason.
+Then open `~/try-personal-sre/CLAUDE.md`. Those are the rules, each with its reason. To see what is out of date on this
+computer, which takes up to a minute and updates nothing:
+
+```sh
+cd ~/try-personal-sre/home && python3 *dot_local/*bin/executable_fleet-update-check --dry-run \
+  --config *dot_config/fleet-monitoring/fleet-nodes.conf
+```
+
+It starts with one error, *the daily security run has never recorded a run*: true, since nothing is scheduled yet.
 
 **Rather read a story first?** [Four causes, all wrong](guide/03a-case-four-wrong-causes.md) shows what the rules
 stopped on a bad day, and what they didn't. [One complete project](guide/examples/B21-offsite-backup/README.md) shows
@@ -303,7 +311,7 @@ skeleton/       # generic starter files you copy + fill (all placeholders, no se
   CLAUDE.md.template · AGENTS.md.template · chezmoi.toml.example · *ignore templates ·
   env.example · settings/ (3 permission presets) · mcp/ · installers/ ·
   skills/ (2 examples) · onboarding/ (repo seed) · github/ ·
-  monitoring/ (health checks, alert mail, update digest — ready to run) ·
+  monitoring/ (health checks, alert mail, update digest, a small backup — ready to run) ·
   repo-index/ (make a repo legible to the operator) ·
   design/ (long + short templates, rules — what a project must survive, settled BEFORE the work) ·
   postmortems/ (template + rules — created when a project OPENS, not at close; feeds the design template) ·

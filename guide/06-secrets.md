@@ -117,7 +117,7 @@ of use), the concrete setup:
    with placeholders may be.**
 2. **Load it from your shell** so tools inherit the vars. In `~/.zshenv` (zsh) or `~/.bashrc`:
    ```sh
-   [ -f "$HOME/.env" ] && set -a && . "$HOME/.env" && set +a
+   if [ -f "$HOME/.env" ]; then set -a; . "$HOME/.env"; set +a; fi
    ```
    (`set -a` exports everything the file defines; `set +a` turns that off again.)
 3. **Reference, never inline.** In tracked config, write `${GITHUB_TOKEN}` — the config manager
@@ -317,13 +317,25 @@ If a secret does end up in a conversation, replace it, as you would one that rea
 
 Trust, but verify — make "no secrets in git" checkable, not assumed:
 
-- **A scan before committing.** Grep the staged change for secret-shaped patterns (`*_KEY`,
-  `token`, `BEGIN PRIVATE KEY`, high-entropy strings). The operator does this as part of the
-  commit workflow.
-- **A guard for shared repos.** If any repo is or may become public, add a **pre-commit hook
-  and/or CI check** that *fails* on personal patterns and secret shapes — so a mistake is
-  blocked mechanically, not caught by luck. (The framework's own public repo uses exactly this;
-  see [19 · Public/shared repos](19-sharing.md).)
+- **A scan before every commit, in a private repo too.** `bootstrap.sh` puts one in your repo and has git run
+  it: a commit is stopped if it has a private key in it, one of the common kinds of token, a login inside an
+  address, or a setting whose name ends in password, secret or token, or in the usual kinds of key (API,
+  access, private), with a value in quotes, or one with a digit in it. A value that only points to a secret
+  (`${TOKEN}`, `password_command`, a template, a 1Password address) passes. To read the whole repo at any
+  time: `bash scripts/grep-guard.sh --secrets`. It prints the file and line, never the secret. In a repo that
+  has none, copy [`grep-guard.sh`](../scripts/grep-guard.sh) and
+  [`pre-commit.hook`](../scripts/pre-commit.hook) into its `scripts/`, set `SCOPE="--secrets"` in the hook,
+  run the scan once, then `ln -s ../../scripts/pre-commit.hook .git/hooks/pre-commit`. Each clone needs that
+  last line.
+  ⚠ It knows shapes, not secrets. A random password with nothing around it passes, and so does one with neither
+  quotes nor a digit (`password: CorrectHorse`), one shorter than eight characters after `PASSWORD=`, one with
+  spaces and no quotes, one on a command line (`curl -u name:password`, `mysql -p…`), one in a Mac's `.plist`, and
+  a token of a service it doesn't know. The ignore list and your own eyes come first.
+  A line that only looks like a secret can end with the comment `# grep-guard:allow`, once its owner has read it. (JSON
+  has no comments: there, put `"//": "grep-guard:allow",` on the same line.) Every scan lists the lines that carry it.
+- **More for a repo others can read.** If it is or may become public, run the same guard without
+  `--secrets`, in the hook and in CI, so it also stops addresses, emails and your own names
+  ([19 · Public/shared repos](19-sharing.md)).
 - **Periodic history audit.** Occasionally scan the *history*, not just the working tree — a
   secret committed months ago won't show in `status`.
 

@@ -2,8 +2,8 @@
 """Tests for the skeleton monitoring tools — stdlib only.
 
     python3 skeleton/monitoring/tests/test_tools.py        (or: python3 -m unittest discover skeleton/monitoring/tests)
-    python3 skeleton/monitoring/tests/test_tools.py --mutants   builds each planted defect into a copy of the
-                                                                backup tools and checks the tests catch it
+    python3 skeleton/monitoring/tests/test_tools.py --mutants   builds each planted defect into a copy of its
+                                                                tool and checks the tests catch it
 
 The rule these tests exist for: **exercise the send path, not just --dry-run.** A --dry-run
 never reaches the code that emails, and for four weeks an undefined name there crashed every
@@ -14,7 +14,7 @@ FAKE mailer. The fake calls the REAL fleet-mail with --dry-run, so each subject 
 is built and validated by the real code — then records what it was asked to send, and can be
 told to fail (FAKE_MAIL_RC) to prove a failed send is retried rather than forgotten.
 """
-import base64, contextlib, datetime, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile, textwrap, time, unittest, urllib.error, urllib.request
+import base64, contextlib, datetime, fcntl, importlib.util, io, json, os, re, shutil, signal, subprocess, sys, tarfile, tempfile, textwrap, time, types, unittest, urllib.error, urllib.request
 from unittest import mock
 from importlib.machinery import SourceFileLoader
 
@@ -1036,7 +1036,7 @@ class BootstrapMonitoring(Sandbox):
     """bootstrap-monitoring.sh --with-timer, run whole in a throwaway $HOME with a fake launchctl (and a fake
     uname, so the macOS branch runs on any CI)."""
 
-    def bootstrap(self, launchctl):
+    def bootstrap(self, launchctl, option="--with-timer"):
         fakebin = os.path.join(self.tmp, "fakebin")
         os.makedirs(fakebin, exist_ok=True)
         write(os.path.join(fakebin, "uname"), "#!/bin/sh\necho Darwin\n")
@@ -1044,7 +1044,7 @@ class BootstrapMonitoring(Sandbox):
         for f in ("uname", "launchctl"):
             os.chmod(os.path.join(fakebin, f), 0o755)
         env = dict(self.env, PATH=fakebin + os.pathsep + self.env["PATH"])
-        p = subprocess.run(["bash", os.path.join(TOOLS, "bootstrap-monitoring.sh"), "--with-timer"],
+        p = subprocess.run(["bash", os.path.join(TOOLS, "bootstrap-monitoring.sh"), *([option] if option else [])],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, timeout=60)
         return p.returncode, p.stdout + p.stderr
 
@@ -1061,6 +1061,111 @@ class BootstrapMonitoring(Sandbox):
         self.assertEqual((rc, out.count("already loaded")), (0, 4), out)
         rc, out = self.bootstrap('[ "$1" = print ] && exit 113; exit 0')        # none loaded yet: all load
         self.assertEqual((rc, out.count("timer: "), out.count("already loaded")), (0, 4, 0), out)
+
+    def into_repo(self, *args, uname="Darwin", files=((".chezmoiroot", "home\n"),), have=("brew", "npm")):
+        repo, fakebin = os.path.join(self.tmp, "my-sre"), os.path.join(self.tmp, "only")
+        os.makedirs(fakebin, exist_ok=True)
+        subprocess.run(["git", "init", "-q", repo], check=True, env=self.env)
+        for f, text in files:
+            write(os.path.join(repo, f), text)
+        # a PATH of the script's own needs and the named package managers, whatever this computer has
+        for t in ("bash", "sh", "sed", "dirname", "mkdir", "install", "head", "cat", "chmod", "ls"):
+            if not os.path.lexists(os.path.join(fakebin, t)):
+                os.symlink(shutil.which(t), os.path.join(fakebin, t))
+        for t in have:
+            write(os.path.join(fakebin, t), "#!/bin/sh\nexit 0\n")
+        write(os.path.join(fakebin, "uname"), f"#!/bin/sh\necho {uname}\n")
+        for t in (*have, "uname"):
+            os.chmod(os.path.join(fakebin, t), 0o755)
+        p = subprocess.run([shutil.which("bash"), os.path.join(TOOLS, "bootstrap-monitoring.sh"), "--repo", repo, *args],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, env=dict(self.env, PATH=fakebin), timeout=60)
+        return repo, p
+
+    def rows(self, repo, conf):
+        with open(os.path.join(repo, "home/dot_config/fleet-monitoring", conf)) as f:
+            return [l.strip() for l in f if l.strip() and not l.startswith("#")]
+
+    def test_into_a_repo_it_writes_there_and_nowhere_else(self):
+        repo, p = self.into_repo("--role", "laptop")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(os.listdir(self.home), [], "nothing is installed on this computer")
+        tools = sorted(os.listdir(os.path.join(repo, "home/dot_local/bin")))
+        self.assertEqual(tools, ["executable_fleet-" + t for t in ("backup", "container-check", "install-audit", "local-check",
+                                                                    "mail", "update-check")])
+        self.assertFalse(any("mail.env" in f for _, _, fs in os.walk(os.path.join(repo, "home")) for f in fs),
+                         "a file that will hold a password never goes into a repo")
+        self.assertEqual(self.rows(repo, "fleet-nodes.conf"), ["laptop | local | macos | brew,softwareupdate,npm"])
+
+    def test_every_example_row_is_off(self):
+        repo, _ = self.into_repo()
+        for conf in ("fleet-binaries.conf", "fleet-update-decisions.conf", "fleet-composes.conf", "managed-settings.conf"):
+            self.assertEqual(self.rows(repo, conf), [], conf)
+        self.assertEqual([r.split("|")[1].strip() for r in self.rows(repo, "local-checks.conf")], ["disk space"])
+        self.assertEqual({r.split("|")[0].strip() for r in self.rows(repo, "fleet-backup.conf")}, {"keep", "exclude"})
+        r = subprocess.run([sys.executable, os.path.join(repo, "home/dot_local/bin/executable_fleet-local-check"), "--dry-run",
+                            "--config", os.path.join(repo, "home/dot_config/fleet-monitoring/local-checks.conf")],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, env=self.env, timeout=60)
+        self.assertRegex(r.stdout, r"\[(OK  |FAIL)\] disk space: (ok|exit 1 — \d+% full)")    # an answer, not "could not tell"
+
+    def test_this_computers_row_says_what_is_here(self):
+        for uname, have, row in (("Linux", ("apt-get", "uv"), "always-on | local | linux | apt,uvtool"),
+                                 ("Linux", (), "always-on | local | linux | not-audited"),
+                                 ("Darwin", (), "always-on | local | macos | softwareupdate")):
+            repo, p = self.into_repo(uname=uname, have=have)
+            self.assertEqual(self.rows(repo, "fleet-nodes.conf"), [row], p.stderr)
+            shutil.rmtree(repo)
+            shutil.rmtree(os.path.join(self.tmp, "only"))
+
+    def test_a_folder_closed_to_others_is_not_opened_by_the_first_apply(self):
+        os.makedirs(os.path.join(self.home, ".config"), 0o700)
+        os.makedirs(os.path.join(self.home, ".local", "bin"), 0o755)
+        repo, p = self.into_repo()
+        self.assertEqual(sorted(os.listdir(os.path.join(repo, "home"))), ["dot_local", "private_dot_config"], p.stderr)
+        shutil.rmtree(repo)
+        # chezmoi stops on two source folders for one real folder, so a folder the repo has is used as it is
+        os.makedirs(os.path.join(self.tmp, "my-sre", "home", "dot_config", "git"))
+        repo, p = self.into_repo()
+        self.assertEqual(sorted(os.listdir(os.path.join(repo, "home"))), ["dot_config", "dot_local"], p.stderr)
+
+    def test_into_a_repo_it_keeps_what_is_there(self):
+        repo, _ = self.into_repo()
+        mine = [os.path.join(repo, "home/dot_local/bin/executable_fleet-mail"),
+                os.path.join(repo, "home/dot_config/fleet-monitoring/fleet-nodes.conf")]
+        for f in mine:
+            write(f, "mine\n")
+        self.assertEqual(self.into_repo()[1].returncode, 0)
+        for f in mine:
+            with open(f) as fh:
+                self.assertEqual(fh.read(), "mine\n")
+
+    def test_what_it_will_not_do_to_a_repo(self):
+        for args, files, why in (((), (), "no .chezmoiroot saying home"), (("--with-timer",), None, "writes files only"),
+                                 (("--role", "my laptop"), None, "use letters"), (("--repo",), None, "needs a value")):
+            repo, p = self.into_repo(*args, **({} if files is None else {"files": files}))
+            self.assertEqual((p.returncode, why in p.stderr), (2, True), p.stderr)
+            self.assertFalse(os.path.exists(os.path.join(repo, "home")))
+            shutil.rmtree(repo)
+
+    def test_timers_only_installs_nothing_and_needs_the_tools(self):
+        load_all = '[ "$1" = print ] && exit 113; exit 0'
+        rc, out = self.bootstrap(load_all, "--timers-only")
+        self.assertEqual(rc, 2, out)
+        self.assertIn("apply your repo first", out)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".local")))
+        self.bootstrap(load_all, None)                                       # the tools, no timers
+        tool = os.path.join(self.home, ".local/bin/fleet-update-check")
+        write(tool, "mine\n")
+        rc, out = self.bootstrap(load_all, "--timers-only")
+        self.assertEqual((rc, out.count("timer: ")), (0, 4), out)
+        self.assertIn("fleet-backup is not scheduled", out)
+        with open(tool) as f:
+            self.assertEqual(f.read(), "mine\n", "--timers-only replaces no tool")
+        with open(os.path.join(self.home, ".config/fleet-monitoring/fleet-backup.conf"), "a") as f:
+            f.write("include | ~/Documents\n")
+        rc, out = self.bootstrap(load_all, "--timers-only")
+        self.assertEqual((rc, out.count("timer: ")), (0, 5), out)
+        self.assertTrue(os.path.exists(os.path.join(self.home, "Library/LaunchAgents/com.example.fleet-backup.plist")))
+        self.assertIn("run the backup once from its timer NOW", out)
 
 
 class UpdateCheck(Sandbox):
@@ -2051,6 +2156,7 @@ class UpdateCheckFoldsContainerErrors(Sandbox):
 # --mutants builds a broken copy of a tool and points these paths at it, so the same tests must then fail.
 LOCAL_CHECK = os.environ.get("TEST_FLEET_LOCAL_CHECK", os.path.join(TOOLS, "fleet-local-check"))
 BACKUP_COMPARE = os.environ.get("TEST_BACKUP_COMPARE", os.path.join(TOOLS, "backup-compare"))
+FLEET_BACKUP = os.environ.get("TEST_FLEET_BACKUP", os.path.join(TOOLS, "fleet-backup"))
 GOOD_RUN = {"state": "done", "result": "ok", "listings_match": "yes", "uploaded": "12", "verified": "12"}
 
 
@@ -2503,7 +2609,547 @@ class BackupCompare(unittest.TestCase):
 
 # The planted defects: each builds a broken copy of a tool, runs the named test class against it, and must
 # see it FAIL. A defect the tests do not catch is a test that does not test.
+class FleetBackup(Sandbox):
+    """fleet-backup, run whole on real files: what it copies, what it proves, what it refuses, what it deletes."""
+
+    def setUp(self):
+        super().setUp()
+        self.tmp = os.path.realpath(self.tmp)                 # macOS: /var is /private/var
+        self.home, self.conf = os.path.join(self.tmp, "home"), os.path.join(self.tmp, "fleet-backup.conf")
+        self.src, self.dest = os.path.join(self.home, "Documents"), os.path.join(self.tmp, "backup disk")
+        self.scratch, self.status = os.path.join(self.tmp, "scratch"), os.path.join(self.tmp, "fleet-backup.status")
+        for d in (self.src, self.dest, self.scratch):
+            os.makedirs(d)
+        write(os.path.join(self.src, "letter.txt"), "dear reader\n")
+        self.env.update(TMPDIR=self.scratch, HOME=self.home)
+        self.configure()
+
+    def tearDown(self):
+        for folder, dirs, _ in os.walk(self.tmp):
+            for d in dirs:
+                if not os.path.islink(os.path.join(folder, d)):
+                    os.chmod(os.path.join(folder, d), 0o700)
+        super().tearDown()
+
+    def configure(self, *more, to=None, include=("~/Documents",), keep=3, same_disk=True, conf=None):
+        rows = [f"to | {to or self.dest}", f"keep | {keep}", *[f"include | {i}" for i in include], *more]
+        write(conf or self.conf, "\n".join(rows + (["same-disk | yes"] if same_disk else [])) + "\n")
+
+    def command(self, *args, conf=None):
+        return [sys.executable, FLEET_BACKUP, "--config", conf or self.conf, *args]
+
+    def backup(self, *args, path=None, before=(), conf=None):
+        env = dict(self.env, **({"PATH": path + os.pathsep + self.env["PATH"]} if path else {}))
+        return subprocess.run([*before, *self.command(*args, conf=conf)], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, env=env, timeout=120)
+
+    def fake_tar(self, then, first=""):
+        """A `tar` that restores as usual, then does something to what came back ($d is the scratch folder)."""
+        d = os.path.join(self.tmp, "fakebin")
+        os.makedirs(d, exist_ok=True)
+        write(os.path.join(d, "tar"), f'#!/bin/sh\n{first}\n{shutil.which("tar")} "$@" || exit $?\nfor d; do :; done\n{then}\n')
+        os.chmod(os.path.join(d, "tar"), 0o755)
+        return d
+
+    def fields(self):
+        with open(self.status) as f:
+            return dict(l.rstrip("\n").split("=", 1) for l in f)
+
+    def verdict(self):
+        """What fleet-local-check's `backup` row makes of the status file."""
+        conf = os.path.join(self.tmp, "local-checks.conf")
+        write(conf, f"backup | my backup | {self.status} | 36\n")
+        return self.run_tool("fleet-local-check", "--config", conf, "--dry-run").stdout
+
+    def failed(self, r, why):
+        """It failed for this reason, said so everywhere, and left nothing half-done."""
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(why, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(self.fields()["result"], "failed")
+        self.assertIn(why, self.fields()["why"])
+        self.assertIn("[FAIL] my backup", self.verdict())
+        self.nothing_left()
+
+    def nothing_left(self):
+        self.assertEqual(os.listdir(self.scratch), [], "the scratch folder is cleaned up")
+        self.assertEqual([f for f in os.listdir(self.dest) if f.endswith(".partial")], [], "no unfinished archive")
+
+    def names(self, archive):
+        """What an archive holds under ~/Documents, by `tar` itself."""
+        out = subprocess.run(["tar", "-tzf", archive], capture_output=True, text=True).stdout
+        return {n.split("/Documents/", 1)[1].rstrip("/") for n in out.split("\n") if "/Documents/" in n} - {""}
+
+    def newest(self, folder=None):
+        folder = folder or self.dest
+        return os.path.join(folder, sorted(f for f in os.listdir(folder) if f.endswith(".tar.gz"))[-1])
+
+    def test_awkward_files_come_back_identical(self):
+        s = lambda *p: os.path.join(self.src, *p)
+        for d in ("empty", "read only", "a/deep/er"):
+            os.makedirs(s(d))
+        write(s("read only", "f"), "x")
+        write(s("a", "deep", "er", "caf\u00e9 \u2013 no. 1.txt"), "accents\n")
+        write(s("a", "n" * 200 + ".txt"), "a long name\n")
+        os.symlink("../letter.txt", s("a", "link"))
+        os.symlink("nowhere", s("dangling"))
+        os.symlink("a", s("folder link"))
+        os.link(s("letter.txt"), s("same letter.txt"))
+        os.mkfifo(s("a pipe"))
+        os.chmod(s("read only"), 0o555)
+        self.env["LC_ALL"] = "C"                              # as a scheduled job may see it
+        r = self.backup()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("all 8 came back identical", r.stdout)
+        self.assertIn("left out:     1 socket(s), pipe(s)", r.stdout)
+        self.nothing_left()
+        (archive,) = os.listdir(self.dest)
+        self.assertRegex(archive, r"^fleet-backup-[A-Za-z0-9-]+-[0-9a-f]{6}-\d{8}-\d{6}\.tar\.gz$")
+        self.assertEqual(os.stat(os.path.join(self.dest, archive)).st_mode & 0o777, 0o600, "readable by its owner only")
+        f = self.fields()
+        self.assertEqual((f["state"], f["result"], f["listings_match"], f["uploaded"], f["verified"]),
+                         ("done", "ok", "yes", "8", "8"))
+        self.assertIn("[OK  ] my backup: ok at", self.verdict())
+        # and by hand, as the page says
+        back = os.path.join(self.tmp, "restored")
+        os.makedirs(back)
+        subprocess.run(["tar", "-xzf", os.path.join(self.dest, archive), "-C", back], check=True)
+        with open(back + s("letter.txt")) as fh:
+            self.assertEqual(fh.read(), "dear reader\n")
+
+    def test_what_is_left_out(self):
+        for p in ("node_modules/x.js", "work/node_modules/y.js", "big.iso", "work/keep.md", "work/old/z.md", "taxes/2029.pdf",
+                  "work/taxes/not-this-one.md"):
+            os.makedirs(os.path.dirname(os.path.join(self.src, p)), exist_ok=True)
+            write(os.path.join(self.src, p), "x")
+        self.configure("exclude | node_modules", "exclude | *.iso", "exclude | work/old", "exclude | ~/Documents/taxes",
+                       "exclude | .DS_Store", "exclude | ~/Documents/tacses")
+        r = self.backup("--dry-run")
+        self.assertIn("excluded nothing: .DS_Store; ~/Documents/tacses", r.stdout)
+        r = self.backup()
+        self.assertIn("excluded nothing: ~/Documents/tacses", r.stdout, "a path that matches nothing is a mistake")
+        self.assertEqual(self.names(self.newest()),
+                         {"letter.txt", "work", "work/keep.md", "work/taxes", "work/taxes/not-this-one.md"})
+
+    def test_archives_never_go_into_an_archive(self):
+        inside = os.path.join(self.src, "backups")
+        os.makedirs(inside)
+        self.configure(to=inside)
+        for _ in range(2):
+            self.assertEqual(self.backup().returncode, 0)
+            time.sleep(1.1)
+        self.assertEqual(self.names(self.newest(inside)), {"letter.txt"})
+        self.configure(include=("~/Documents", self.dest))
+        self.failed(self.backup(), "is where the archives go")
+        if os.path.exists(os.path.join(self.home, "DOCUMENTS")):       # a disk that ignores capitals, as a Mac's does
+            self.configure(to=os.path.join(self.home, "DOCUMENTS", "BACKUPS"))
+            self.assertEqual(self.backup().returncode, 0)
+            self.assertEqual(self.names(self.newest(inside)), {"letter.txt"})
+
+    def test_a_restore_that_is_not_identical_fails(self):
+        self.assertEqual(self.backup().returncode, 0)
+        was = os.listdir(self.dest)
+        f = "$(find \"$d\" -name letter.txt)"
+        for then, why in ((f"printf 'dear readeR\\n' > \"{f}\"", "1 came back different"),
+                          (f"rm \"{f}\"", "1 did not come back"),
+                          (f"touch \"$(dirname \"{f}\")/ghost\"", "1 came back and was never copied"),
+                          ("echo 'tar: broken' >&2; exit 2", "tar exited 2: tar: broken")):
+            self.failed(self.backup(path=self.fake_tar(then)), why)
+            self.assertEqual(os.listdir(self.dest), was, "the older archive stays")
+
+    def in_process(self, name, *patches):
+        """Load the tool and run its main() here, with parts of it replaced. Returns (exit, stdout, stderr)."""
+        fb = load(FLEET_BACKUP, name)
+        out, err = io.StringIO(), io.StringIO()
+        out.reconfigure = err.reconfigure = lambda **k: None
+        was = {s: signal.getsignal(s) for s in fb.SIGNALS}
+        started = [mock.patch.dict(os.environ, self.env), mock.patch.object(tempfile, "tempdir", self.scratch),
+                   mock.patch.object(sys, "argv", ["fleet-backup", "--config", self.conf])]
+        started += [mock.patch.object(getattr(fb, target) if target else fb, attr, new(fb)) for target, attr, new in patches]
+        for p in started:
+            p.start()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                try:
+                    rc = fb.main()
+                except SystemExit as e:                      # stopped by a signal
+                    rc = 1
+                    err.write(str(e.code))
+        finally:
+            for p in reversed(started):
+                p.stop()
+            for s, handler in was.items():
+                signal.signal(s, handler)
+        return subprocess.CompletedProcess([], rc, out.getvalue(), err.getvalue())
+
+    def test_a_file_that_changes_while_it_is_copied_fails_and_every_one_is_named(self):
+        write(os.path.join(self.src, "other.txt"), "dear reader\n")
+        for change in ("dear reader, and more\n", "dear\n", "DEAR READER\n"):       # longer, shorter, same size
+            for f in ("letter.txt", "other.txt"):
+                write(os.path.join(self.src, f), "dear reader\n")
+
+            def changing(fb, change=change):
+                real = fb.HashingReader.read
+
+                def read(reader, n):
+                    if not getattr(reader, "done", False):
+                        reader.done = True
+                        with open(reader.path, "r+") as fh:
+                            fh.truncate(0)
+                            fh.write(change)
+                        os.utime(reader.path, (1, 1))
+                    return real(reader, n)
+                return read
+            r = self.in_process("fb_changing", ("HashingReader", "read", changing))
+            self.failed(r, "2 changed while being copied")
+            self.assertIn("letter.txt; ", r.stderr)
+            self.assertIn("other.txt", r.stderr)
+
+    def just_before_packing(self, do):
+        def patched(fb):
+            real = fb.pack
+
+            def pack(*a):
+                do()
+                return real(*a)
+            return pack
+        return (None, "pack", patched)
+
+    def test_a_folder_or_a_disk_that_goes_away_while_it_runs_is_a_failure(self):
+        os.makedirs(os.path.join(self.src, "work"))
+        write(os.path.join(self.src, "work", "w.txt"), "x")
+        single = os.path.join(self.home, "notes.txt")
+        write(single, "x")
+        self.configure(keep=1, include=("~/Documents", single))
+        self.assertEqual(self.backup().returncode, 0)
+        was = os.listdir(self.dest)
+        for gone, why in ((self.src, "went away while it was being copied"), (single, "went away while it was being copied"),
+                          (os.path.join(self.src, "work"), "1 folder(s) went away while being copied")):
+            r = self.in_process("fb_gone", self.just_before_packing(lambda: os.rename(gone, gone + ".away")))
+            os.rename(gone + ".away", gone)
+            self.failed(r, why)
+            self.assertEqual(os.listdir(self.dest), was, "the complete older archive stays")
+
+        def loose_cable(fb):                                          # away while w.txt is read, and back again
+            real = fb.tarfile.TarFile.gettarinfo
+
+            def gettarinfo(tar, name=None, **k):
+                if str(name).endswith("w.txt"):
+                    raise FileNotFoundError(2, "No such file or directory", name)
+                return real(tar, name, **k)
+            return gettarinfo
+        with mock.patch.object(tarfile.TarFile, "gettarinfo", loose_cable(types.SimpleNamespace(tarfile=tarfile))):
+            r = self.in_process("fb_cable")
+        self.failed(r, "1 went away and came back while being copied")
+        self.assertEqual(os.listdir(self.dest), was)
+
+        def listing(fb):                                              # gone between its name being read and its files
+            real = os.walk
+
+            def walk(top, onerror=None):
+                for folder, dirs, files in real(top, onerror=onerror):
+                    yield folder, dirs, files
+                    if "work" in dirs:
+                        os.rename(os.path.join(self.src, "work"), os.path.join(self.src, "elsewhere"))
+            return types.SimpleNamespace(**{**vars(os), "walk": walk})
+        r = self.in_process("fb_listing", (None, "os", listing))
+        self.failed(r, "work went away while its files were being listed")
+
+    def test_a_file_deleted_while_it_runs_is_said_and_is_no_failure(self):
+        write(os.path.join(self.src, "a.tmp"), "x")
+        r = self.in_process("fb_deleting", self.just_before_packing(lambda: os.unlink(os.path.join(self.src, "a.tmp"))))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("1 deleted while this ran: %s" % os.path.join(self.src, "a.tmp"), r.stdout)
+
+    def test_what_it_refuses(self):
+        gone = os.path.join(self.tmp, "unplugged")
+        self.configure(to=gone)
+        self.failed(self.backup(), "Is its disk or share connected?")
+        self.assertFalse(os.path.exists(gone), "a missing destination is never made")
+        self.configure(include=("~/Documents", "~/Nothing"))
+        self.failed(self.backup(), "does not exist")
+        self.configure(same_disk=False)
+        self.failed(self.backup(), "on the same disk as %s: one dead disk" % self.src)
+        self.configure("exclude | *.txt")
+        self.failed(self.backup(), "nothing to copy")
+        self.assertEqual(os.listdir(self.dest), [])
+
+    OTHER_DISK = "/dev/shm"                                   # a second filesystem on most Linux computers
+
+    @unittest.skipUnless(os.path.isdir(OTHER_DISK) and os.access(OTHER_DISK, os.W_OK)
+                         and os.stat(OTHER_DISK).st_dev != os.stat(tempfile.gettempdir()).st_dev, "needs a second disk to write to")
+    def test_two_disks(self):
+        shm = tempfile.mkdtemp(prefix="fleet-tools-test-", dir=self.OTHER_DISK)
+        self.addCleanup(shutil.rmtree, shm, True)
+        self.configure(to=shm, same_disk=False)
+        self.assertEqual(self.backup().returncode, 0, "another disk needs no permission")
+        # what is copied lives on another disk, and the backup disk isn't mounted: its empty folder is the system's
+        write(os.path.join(shm, "only-here.txt"), "x")
+        self.configure(include=(shm,), same_disk=False)
+        self.failed(self.backup(), "the empty folder of a backup disk that isn't connected")
+        self.configure(include=(shm, "~/Documents"), same_disk=False)
+        self.failed(self.backup(), "on the same disk as")
+
+    def on_another_disk(self, top):
+        """A patch: everything under this folder says that it is on another disk."""
+        def patched(fb):
+            real = os.lstat
+
+            def lstat(path, **k):
+                st = real(path, **k)
+                return os.stat_result([*st[:2], st.st_dev + 1, *st[3:]]) if str(path).startswith(top) else st
+            return types.SimpleNamespace(**{**vars(os), "lstat": lstat})
+        return (None, "os", patched)
+
+    def test_a_backup_disk_that_is_not_mounted(self):
+        # what is copied is on a disk of its own, so only the system's or the home folder's disk gives the empty folder
+        # away: each on its own, with the other one on a third disk
+        fb = load(FLEET_BACKUP, "fb_places")
+        disks = {self.src: 2, self.home: 3, "/": 4, self.dest: 5}
+        cfg = {"to": self.dest, "include": [self.home + "/nowhere", self.src], "same_disk": False}
+        stats = types.SimpleNamespace(**{**vars(os), "lstat": lambda p, **k: mock.Mock(st_dev=disks[p]),
+                                         "stat": lambda p, **k: mock.Mock(st_dev=disks[p])})
+        with mock.patch.dict(os.environ, HOME=self.home), mock.patch.object(fb, "os", stats):
+            self.assertIsNone(fb.check_places(cfg), "four disks")
+            for where, what in ((self.src, "one dead disk would take both"), (self.home, "your home folder: it may be the empty"),
+                                ("/", "the system: it may be the empty")):
+                with mock.patch.dict(disks, {self.dest: disks[where]}), self.assertRaises(fb.Failed) as e:
+                    fb.check_places(cfg)
+                self.assertIn(what, str(e.exception))
+
+    def test_another_disk_inside_an_include_is_left_out_and_said(self):
+        nas = os.path.join(self.src, "nas")
+        os.makedirs(os.path.join(nas, "films"))
+        r = self.in_process("fb_mounts", self.on_another_disk(nas))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("another disk or share, which needs an include row of its own: " + nas, r.stdout)
+        self.assertEqual(self.names(self.newest()), {"letter.txt"})
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads everything")
+    def test_everything_it_cannot_read_is_named_before_anything_is_copied(self):
+        for f in ("private 1.txt", "private 2.txt"):
+            write(os.path.join(self.src, f), "x")
+            os.chmod(os.path.join(self.src, f), 0)
+        os.makedirs(os.path.join(self.src, "shut", "in"))
+        os.chmod(os.path.join(self.src, "shut"), 0)
+        r = self.backup("--dry-run")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("this would FAIL: 3 cannot be read", r.stderr)
+        r = self.backup()
+        self.failed(r, "3 cannot be read")
+        for f in ("private 1.txt: Permission denied", "private 2.txt: Permission denied", "shut: Permission denied"):
+            self.assertIn(f, r.stderr)
+
+    def test_a_full_backup_disk_is_not_blamed_on_a_file(self):
+        with open(os.path.join(self.src, "noise.bin"), "wb") as fh:
+            fh.write(os.urandom(400_000))
+        r = self.backup(before=("sh", "-c", 'ulimit -f 100; exec "$@"', "sh"))
+        self.failed(r, "backup disk: ")
+        self.assertNotIn("cannot read", r.stderr)
+        self.assertNotIn("Error", r.stderr, "one plain line, no stack")
+
+    def test_no_room_for_the_restore_says_what_to_do(self):
+        r = self.in_process("fb_no_room", ("shutil", "disk_usage", lambda fb: lambda p: mock.Mock(free=3)))
+        self.failed(r, "Set TMPDIR to a folder on a bigger disk")
+
+    def test_only_its_own_oldest_archives_are_deleted(self):
+        self.assertEqual(self.backup().returncode, 0)
+        label = re.sub(r"-\d{8}-\d{6}\.tar\.gz$", "", os.path.basename(self.newest()))
+        other_computer = re.sub(r"-[0-9a-f]{6}$", "-000000" if not label.endswith("000000") else "-111111", label)
+        others = [f"{other_computer}-20200101-000000.tar.gz", f"{label}-20200101-000000.zip", f"{label}-notes.tar.gz", "photo.jpg"]
+        for f in others + [f"{label}-20200101-000000.tar.gz", f"{label}-20990101-000000.tar.gz"]:
+            write(os.path.join(self.dest, f), "x")
+        self.configure(keep=1)
+        time.sleep(1.1)
+        r = self.backup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        left = sorted(set(os.listdir(self.dest)) - set(others))
+        self.assertEqual(len(left), 2, left)          # the one a wrong clock dated 2099, and the one just made
+        self.assertIn(f"{label}-20990101-000000.tar.gz", left)
+        self.assertTrue(set(others) <= set(os.listdir(self.dest)), "nothing else in the folder is touched")
+
+    def test_two_computers_and_two_configs_keep_apart(self):
+        # one config and all that lies beside it, copied to a second computer of the same name, and one shared folder
+        self.configure(keep=1)
+        on = lambda number: (None, "machine", lambda fb: lambda: number)
+        for _ in range(2):
+            for number in ("one", "another"):
+                self.assertEqual(self.in_process("fb_" + number, on(number)).returncode, 0)
+            time.sleep(1.1)
+        self.assertEqual(len(os.listdir(self.dest)), 2, "each kept its own last archive")
+        # a laptop whose name changes with the network still knows its own
+        renamed = lambda fb: types.SimpleNamespace(gethostname=lambda: "guest-wifi-17.local")
+        self.assertEqual(self.in_process("fb_renamed", on("one"), (None, "socket", renamed)).returncode, 0)
+        self.assertEqual(len(os.listdir(self.dest)), 2)
+        self.assertIn("-guest-wifi-17-", "".join(os.listdir(self.dest)))
+        # a second config on this computer has its own archives and its own status
+        quick = os.path.join(self.tmp, "before-a-change.conf")
+        self.configure(keep=1, conf=quick)
+        self.assertEqual(self.backup(conf=quick).returncode, 0)
+        self.assertEqual(len(os.listdir(self.dest)), 3)
+        self.configure(include=("~/Nothing",))
+        self.assertEqual(self.backup().returncode, 1)
+        self.assertEqual(self.backup(conf=quick).returncode, 0)
+        self.assertIn("[FAIL] my backup", self.verdict(), "another config's success hides nothing")
+
+    def test_a_second_run_leaves_the_first_alone(self):
+        write(self.status, "state=running\n")
+        with open(os.path.join(self.tmp, "fleet-backup.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            r = self.backup()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("another run is still going", r.stderr)
+        self.assertEqual(self.fields(), {"state": "running"})
+        self.assertEqual(os.listdir(self.dest), [])
+
+    def start_and_wait(self, first="", then=""):
+        """A backup that has restored its files and is now held up inside `tar`."""
+        ready = os.path.join(self.tmp, "ready")
+        path = self.fake_tar(f"touch '{ready}'; exec sleep 60") + os.pathsep + self.env["PATH"]
+        p = subprocess.Popen(self.command(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             env=dict(self.env, PATH=path))
+        for _ in range(400):
+            if os.path.exists(ready):
+                break
+            time.sleep(0.05)
+        os.unlink(ready)
+        self.assertEqual(self.fields()["state"], "running")
+        self.assertEqual(len(os.listdir(self.scratch)), 1)
+        return p
+
+    def test_a_stopped_run_says_so_and_cleans_up(self):
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):          # a shutdown, Ctrl-C, a closed window
+            p = self.start_and_wait()
+            p.send_signal(sig)
+            _, err = p.communicate(timeout=30)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("stopped", err)
+            self.assertNotIn("Traceback", err)
+            self.assertEqual((self.fields()["result"], self.fields()["why"]), ("failed", "stopped before it finished"))
+            self.nothing_left()
+            self.assertEqual(os.listdir(self.dest), [])
+
+    def test_a_signal_during_the_cleaning_up_does_not_stop_it(self):
+        def noisy(fb):
+            real = fb.remove_tree
+
+            def remove_tree(top):
+                os.kill(os.getpid(), signal.SIGTERM)
+                real(top)
+            return remove_tree
+        r = self.in_process("fb_signal", (None, "remove_tree", noisy))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.nothing_left()
+
+    def test_what_a_killed_run_left_is_deleted_by_the_next(self):
+        p = self.start_and_wait()
+        p.kill()
+        p.communicate(timeout=30)
+        self.assertEqual(len(os.listdir(self.scratch)), 1, "a kill leaves the user's files behind")
+        mine = os.path.join(self.scratch, "fleet-backup-restore-not-its-own")
+        os.makedirs(mine)
+        os.rename(self.scratch, self.scratch + ".away")               # the disk TMPDIR is on is away: remembered
+        os.makedirs(self.scratch + "2")
+        self.env["TMPDIR"] = self.scratch + "2"
+        self.assertEqual(self.backup().returncode, 0)
+        os.rename(self.scratch + ".away", self.scratch)
+        os.rename(self.dest, self.dest + ".away")                     # and the backup disk, this time
+        self.assertEqual(self.backup().returncode, 1)
+        self.assertEqual(os.listdir(self.scratch), [os.path.basename(mine)], "deleted all the same, and only that one")
+        os.rename(self.dest + ".away", self.dest)
+
+    def test_a_file_of_another_user_in_the_way_is_said_plainly(self):
+        for f in ("fleet-backup.lock", "fleet-backup.memory"):
+            os.makedirs(os.path.join(self.tmp, f))                    # nobody can open a folder as a file
+            r = self.backup()
+            self.assertEqual((r.returncode, "FAILED: " in r.stderr, "Traceback" in r.stderr), (1, True, False), r.stderr)
+            os.rmdir(os.path.join(self.tmp, f))
+
+    def test_a_long_run_shows_that_it_moves(self):
+        seen = []
+
+        def recording(fb):
+            real = fb.Status.write
+
+            def record(status, **fields):
+                seen.append(fields)
+                real(status, **fields)
+            return record
+        r = self.in_process("fb_moves", ("Status", "write", recording), (None, "BEAT_S", lambda fb: 0))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertGreater(sum("progress_updated" in f for f in seen), 2)
+
+    def test_a_config_it_cannot_follow_stops_it_before_anything_is_written(self):
+        good = "to | /x\ninclude | ~/Documents\nkeep | 3\n"
+        for text, why in (("", "not set up yet"), (good.replace("include | ~/Documents\n", ""), "no row for include"),
+                          (good + "exlude | x\n", "not a row I know"), (good + "keep | 4\n", "a second `keep`"),
+                          (good.replace("3", "0"), "not a number of 1 or more"), (good.replace("/x", "x"), "full path"),
+                          (good + "same-disk | ok\n", "yes or no")):
+            write(self.conf, text)
+            r = self.backup()
+            self.assertEqual(r.returncode, 2, text)
+            self.assertIn(why, r.stderr)
+        self.assertFalse(os.path.exists(self.status))
+
+    def test_a_dry_run_writes_nothing_and_warns_of_what_would_fail(self):
+        r = self.backup("--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("would copy 1 file(s), 12 bytes", r.stdout)
+        self.configure(same_disk=False)
+        r = self.backup("--dry-run")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("this would FAIL", r.stderr)
+        self.assertEqual((os.listdir(self.dest), os.path.exists(self.status)), ([], False))
+
+
 MUTANTS = [
+    ("fleet-backup", "a restored file that differs accepted", "FleetBackup.test_a_restore_that_is_not_identical_fails",
+     "if p in back and back[p] != seen[p]]", "if False]"),
+    ("fleet-backup", "a file that did not come back accepted", "FleetBackup.test_a_restore_that_is_not_identical_fails",
+     "lost = [p for p in seen if p not in back]", "lost = []; seen = {p: v for p, v in seen.items() if p in back}"),
+    ("fleet-backup", "a folder it cannot list skipped in silence", "FleetBackup.test_everything_it_cannot_read_is_named_before_anything_is_copied",
+     "    def unlisted(e):\n", "    def unlisted(e):\n        return\n"),
+    ("fleet-backup", "a backup disk that is not mounted taken for one", "FleetBackup.test_a_backup_disk_that_is_not_mounted",
+     ', ("/", "the system", empty)]:', "]:"),
+    ("fleet-backup", "the home folder's disk taken for a backup disk", "FleetBackup.test_a_backup_disk_that_is_not_mounted",
+     '(os.path.expanduser("~"), "your home folder", empty), ', ""),
+    ("fleet-backup", "a disk that went away read as files deleted", "FleetBackup.test_a_folder_or_a_disk_that_goes_away_while_it_runs_is_a_failure",
+     "        still_there(found)\n", ""),
+    ("fleet-backup", "a disk on a loose cable read as files deleted", "FleetBackup.test_a_folder_or_a_disk_that_goes_away_while_it_runs_is_a_failure",
+     "    back = [p for p in found.gone if os.path.lexists(p)]", "    back = []"),
+    ("fleet-backup", "a renamed computer's archives kept for ever", "FleetBackup.test_two_computers_and_two_configs_keep_apart",
+     "-[A-Za-z0-9-]+-{number}-", "-{computer}-{number}-"),
+    ("fleet-backup", "another computer's archives deleted", "FleetBackup.test_two_computers_and_two_configs_keep_apart",
+     "-[A-Za-z0-9-]+-{number}-", "-[A-Za-z0-9-]+-"),
+    ("fleet-backup", "a closed window leaves the scratch folder", "FleetBackup.test_a_stopped_run_says_so_and_cleans_up",
+     "SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)", "SIGNALS = (signal.SIGTERM, signal.SIGINT)"),
+    ("fleet-backup", "a second signal stops the cleaning up", "FleetBackup.test_a_signal_during_the_cleaning_up_does_not_stop_it",
+     "    was = {s: signal.signal(s, signal.SIG_IGN) for s in SIGNALS}", "    was = {}"),
+    ("fleet-backup", "a killed run's scratch folder left for good", "FleetBackup.test_what_a_killed_run_left_is_deleted_by_the_next",
+     "    memory.clear_leftovers()\n", ""),
+    ("fleet-backup", "an exclude row with a full path ignored", "FleetBackup.test_what_is_left_out",
+     'full_pattern(p) if p.startswith(("/", "~/")) else', "p if p.startswith((\"/\", \"~/\")) else"),
+    ("fleet-backup", "a share inside a folder copied too", "FleetBackup.test_another_disk_inside_an_include_is_left_out_and_said",
+     "elif st.st_dev != top.st_dev:", "elif False:"),
+    ("fleet-backup", "a file that changed during the copy accepted", "FleetBackup.test_a_file_that_changes_while_it_is_copied_fails_and_every_one_is_named",
+     "if reader.short or (before.st_size", "if False and (before.st_size"),
+    ("fleet-backup", "the same disk accepted without being asked", "FleetBackup.test_what_it_refuses",
+     '    if cfg["same_disk"]:\n', "    if True:\n"),
+    ("fleet-backup", "a missing backup disk's folder made", "FleetBackup.test_what_it_refuses",
+     '    if not os.path.isdir(cfg["to"]):\n', '    os.makedirs(cfg["to"], exist_ok=True)\n    if not os.path.isdir(cfg["to"]):\n'),
+    ("fleet-backup", "the archive just made deleted as the oldest", "FleetBackup.test_only_its_own_oldest_archives_are_deleted",
+     ' if f != os.path.basename(final)]', "]"),
+    ("fleet-backup", "someone else's archive deleted", "FleetBackup.test_only_its_own_oldest_archives_are_deleted",
+     'mine = re.compile(rf"{re.escape(name)}-[A-Za-z0-9-]+-{number}-', 'mine = re.compile(rf".*-'),
+    ("fleet-backup", "a failed run's unfinished archive left behind", "FleetBackup.test_a_restore_that_is_not_identical_fails",
+     "            if os.path.lexists(partial):\n                os.unlink(partial)", "            pass"),
+    ("fleet-backup", "a file it cannot read skipped in silence", "FleetBackup.test_everything_it_cannot_read_is_named_before_anything_is_copied",
+     '            except OSError as e:\n                shut.append(f"{path}: {e.strerror}")\n    if shut:',
+     "            except OSError as e:\n                pass\n    if shut:"),
+    ("fleet-backup", "two runs at once", "FleetBackup.test_a_second_run_leaves_the_first_alone",
+     "fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)", "pass"),
+    ("fleet-backup", "the archives copied into the next archive", "FleetBackup.test_archives_never_go_into_an_archive",
+     "elif not os.path.samestat(st, to):", "else:"),
     ("backup-compare", "names compared without Unicode normalisation", "BackupCompare",
      "    src = {nfc(k): v for k, v in source.items()", "    src = {k: v for k, v in source.items()"),
     ("backup-compare", "the grace period ignored", "BackupCompare",
@@ -2580,7 +3226,8 @@ MUTANTS = [
 
 def mutants():
     tools = {"backup-compare": (BACKUP_COMPARE, "TEST_BACKUP_COMPARE"),
-             "fleet-local-check": (LOCAL_CHECK, "TEST_FLEET_LOCAL_CHECK")}
+             "fleet-local-check": (LOCAL_CHECK, "TEST_FLEET_LOCAL_CHECK"),
+             "fleet-backup": (FLEET_BACKUP, "TEST_FLEET_BACKUP")}
     d = tempfile.mkdtemp(prefix="backup-mutants-")
     survived = []
     try:
@@ -2599,7 +3246,7 @@ def mutants():
             # every planted defect look caught.
             caught = r.returncode != 0 and re.search(r"^FAILED \(failures=\d+", r.stderr, re.M)
             how = "caught    " if caught else ("✗ CRASHED " if r.returncode else "✗ SURVIVED")
-            print(f"  {how}  {what}  ({tool}, {cls})")
+            print(f"  {how}  {what}  ({tool}, {cls.partition('.')[0]})")
             if not caught:
                 survived.append(what)
     finally:

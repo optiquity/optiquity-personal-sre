@@ -12,8 +12,8 @@ Templates and rules for a design pass, plus the one rule that makes it stick.
 **Pairs with [`../postmortems/`](../postmortems/).** Design is prospective, the postmortem is
 retrospective, and they feed each other in both directions.
 
-Explained in **[04 · Structure](../../guide/04-structure.md)**; the governing principle is in
-**[03 · Governance](../../guide/03-governance-rules.md)**.
+Explained in **[04 · Structure](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/04-structure.md)**; the governing principle is in
+**[03 · Governance](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/03-governance-rules.md)**.
 
 ---
 

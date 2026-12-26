@@ -16,5 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Prove the guard catches every leak shape
         run: bash scripts/grep-guard.sh --self-test
+      - name: Prove the secrets-only scope, which users' private repos run
+        run: bash scripts/grep-guard.sh --secrets --self-test
       - name: Run grep-guard
         run: bash scripts/grep-guard.sh .

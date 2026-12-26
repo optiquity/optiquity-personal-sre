@@ -15,7 +15,7 @@ where the *why* lives; this table is just the map back.
 | `mcp/` | MCP server configs — each one a scoped capability grant. | [11 · MCP](../guide/11-mcp.md) |
 | `skills/` | Two worked `SKILL.md` examples (a vault read, a browser login). | [12 · Agents & skills](../guide/12-agents-skills.md) |
 | `installers/` | The idempotent, role-aware install-script pattern. | [07 · Tools & requirements](../guide/07-tools-requirements.md) |
-| `monitoring/` | **Ready-to-run**: health-check config + email alerting, a local probe, an update digest, install-conflict and stale-image checks, and the timers to schedule them. Has its own [README](monitoring/README.md). | [17 · Monitoring](../guide/17-monitoring.md) |
+| `monitoring/` | **Ready-to-run**: health-check config + email alerting, a local probe, an update digest, install-conflict and stale-image checks, a small backup that restores itself to prove it, and the timers to schedule them. `bootstrap.sh` puts the tools in a new repo. Has its own [README](monitoring/README.md). | [17 · Monitoring](../guide/17-monitoring.md) |
 | `launcher/` | *Optional, macOS only.* `fleet-launch`: a tiny launcher you build once and never rebuild, so scheduled jobs keep their privacy approvals across package updates — allowlisted, fixed environment, hardened runtime — with its installer and tests. Has its own [README](launcher/README.md). | [17c · Case study](../guide/17c-case-the-check-that-stopped-the-server.md) |
 | `websites/` | A multi-site starter: the platform-side site registry and a deploy script that takes **no site argument** (it resolves the site from the repo it runs in), with its tests. Has its own [README](websites/README.md). | [E17 · Public websites](../guide/examples/E17-public-websites.md#7-adding-site-n-must-be-trivial) |
 | `repo-index/` | Enabling a repo index: an annotated exclusion template + an idempotent per-repo enablement script. | [13 · Repo comprehension](../guide/13-repo-comprehension.md) |
@@ -30,8 +30,8 @@ where the *why* lives; this table is just the map back.
 | `gitignore.template` | The allowlist-shaped ignore file — the structural half of zero-secrets-in-git. | [06 · Secrets](../guide/06-secrets.md) |
 | `env.example` | The runtime-secrets file's shape. Copy to a real, git-ignored `.env`; **never commit the filled one.** | [06 · Secrets](../guide/06-secrets.md) |
 
-> The secret-scan script itself (`grep-guard.sh`) lives at [`../scripts/`](../scripts/), not here —
-> it guards the whole repo rather than being copied into yours.
+> The secret-scan script itself (`grep-guard.sh`) lives at [`../scripts/`](../scripts/), not here: it guards
+> this repo too. `bootstrap.sh` copies it into yours with its hook, set to look for secrets only.
 
 ## How to use this folder
 

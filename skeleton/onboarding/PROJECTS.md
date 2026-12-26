@@ -6,7 +6,7 @@ dated items, deferrals and documents — is in its own `docs/<project>/STATUS.md
 `docs/status/RULES.md`). See `guide/04-structure.md` in the framework reference for the full pattern.
 
 > Seeded by `bootstrap.sh`. This is YOUR repo — edit freely (unlike the framework reference,
-> which is read-only). Nothing here is committed yet; your first commit is part of onboarding.
+> which is read-only). Your first commit is part of onboarding.
 
 ## Status legend
 pending · open · stable · resolved · deprecated · superseded · cancelled

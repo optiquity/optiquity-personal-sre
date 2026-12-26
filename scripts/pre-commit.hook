@@ -2,6 +2,9 @@
 # pre-commit hook — prove the grep-guard works, then scan what is being committed
 # (guide/19-sharing.md). A non-zero exit BLOCKS the commit — fail closed.
 #
+# In a PRIVATE repo, where your own addresses and names belong, set SCOPE below to --secrets: then only
+# keys, tokens and passwords stop a commit. bootstrap.sh does both, the line and the install.
+#
 # Install (either works; this file is executable, so a symlink runs it directly):
 #   ln -s ../../scripts/pre-commit.hook .git/hooks/pre-commit
 #   cp scripts/pre-commit.hook .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
@@ -9,9 +12,26 @@
 # Two steps, in this order:
 #   1. --self-test — plants one leak per file and proves each is caught. A guard that
 #      silently stopped matching (it happened: `\b` on macOS) must block commits,
-#      not wave them through. ~15 s.
+#      not wave them through. About ten seconds, on the way this hook scans (CI proves them all).
+#      With SCOPE set, only when the guard, git or the system changed since it last passed here.
 #   2. --staged — scans the INDEX, i.e. exactly what this commit will contain.
 set -euo pipefail
+SCOPE=""
 DIR="$(git rev-parse --show-toplevel)"
-"$DIR/scripts/grep-guard.sh" --self-test
-exec "$DIR/scripts/grep-guard.sh" --staged "$DIR"
+GUARD="$DIR/scripts/grep-guard.sh"
+# A branch from before the guard has none: use the one beside this hook, which its link leads to.
+if [ ! -f "$GUARD" ] && [ -L "$0" ]; then
+  GUARD="$(cd "$(dirname "$0")" && cd "$(dirname "$(readlink "$0")")" && pwd)/grep-guard.sh"
+fi
+[ -f "$GUARD" ] || { echo "pre-commit: this branch has no scripts/grep-guard.sh, so nothing was scanned: bring it in, then commit" >&2; exit 1; }
+if [ -z "$SCOPE" ]; then
+  bash "$GUARD" --staged --self-test
+else
+  PROVEN="$(git rev-parse --git-path grep-guard.proven)"
+  NOW="$SCOPE $(cksum < "$GUARD") $(git --version) $(uname -sr)"
+  if [ "$(cat "$PROVEN" 2>/dev/null || true)" != "$NOW" ]; then
+    bash "$GUARD" "$SCOPE" --staged --self-test
+    printf '%s\n' "$NOW" > "$PROVEN"
+  fi
+fi
+exec bash "$GUARD" ${SCOPE:+"$SCOPE"} --staged "$DIR"

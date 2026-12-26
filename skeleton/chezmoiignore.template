@@ -22,6 +22,11 @@
 .docker/config.json
 .config/gh/hosts.yml
 .config/*/auth/**
+.config/fleet-monitoring/mail.env
+.config/fleet-monitoring/*.state
+.config/fleet-monitoring/*.status
+.config/fleet-monitoring/*.memory
+.config/fleet-monitoring/*.lock
 
 # ── Docs/design live in the repo but aren't dotfiles to apply ───────────────
 # With a .chezmoiroot file these sit outside the source and chezmoi never sees them, so nothing is

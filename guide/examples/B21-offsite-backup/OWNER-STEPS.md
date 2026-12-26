@@ -102,7 +102,7 @@ of the capitals, and copy it:
 type = s3
 provider = AWS
 access_key_id = PASTE-THE-KEY-ID
-secret_access_key = PASTE-THE-SECRET
+secret_access_key = <paste-the-secret>
 region = <region>
 no_check_bucket = true
 ```

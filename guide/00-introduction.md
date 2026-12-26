@@ -95,8 +95,8 @@ The load-bearing invariant: **zero secrets in git, ever** — enforced structura
   scanner keeps personal info out too.
 
 **Minimum:** copy the ignore templates (`skeleton/gitignore.template`,
-`skeleton/chezmoiignore.template`), wire your platform's secret store, and confirm a secret-scan
-of your repo finds nothing.
+`skeleton/chezmoiignore.template`), wire your platform's secret store, and confirm that
+`bash scripts/grep-guard.sh --secrets` finds nothing in your repo (`bootstrap.sh` does the first and adds the scan).
 → The full discipline + the `.env`/keychain recipes: [06 · Secrets](06-secrets.md). Sharing safely:
 [19 · Public/shared repos](19-sharing.md).
 

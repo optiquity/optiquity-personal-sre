@@ -3,6 +3,56 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-26 — useful on the first day
+
+A new repo used to be rules and templates: right, but nothing to see. `bootstrap.sh` now also adds:
+
+- **A scan for secrets, before every commit.** `scripts/grep-guard.sh` has a new mode, `--secrets`, for a private repo:
+  it stops the usual kinds of key, token and password, and leaves your own addresses and names alone. bootstrap turns the
+  hook on in that clone, unless it would stop your next commit or replace a hook of yours.
+- **The health and update tools,** in `home/`, for chezmoi to install. The example rows are off; this computer's row and
+  one check, a nearly full disk, are filled in. Nothing runs until you start it.
+- **`fleet-backup`, new:** the folders you name in one dated archive, restored and compared file by file before it is
+  kept.
+- **Links that work.** Sixteen links in a new repo led nowhere.
+
+`docs/onboarding/PLAN.md` has the steps, through to a file you have seen come back, and the setup prompt now hands over
+to it instead of repeating it. bootstrap no longer stops in silence when nobody is there to answer, puts a repo it creates
+into an empty folder that is there already (it ended up one level too deep, unseeded), and refuses to seed the framework
+itself.
+
+**The guard had blind spots, in a public repo too.** Copy the script again and run it on your whole repo:
+
+- A **committed file that `.gitignore` also names** was skipped by the scan of the whole tree (not by the hook).
+- A secret in **JSON or YAML** passed (`"api_key": "…"`, `password: …`), and so did lower-case names, PGP and age keys,
+  logins inside an address, and the tokens of npm, GitLab, Tailscale, Stripe, Hugging Face and Telegram.
+- A line with a **broken character** before the secret passed on macOS, and a file it **could not open** counted as clean.
+- The other way round, a name like `disk-usage-report-every-week` no longer counts as an `sk-` key.
+
+**If you already have a repo from this framework:**
+
+1. **Update the framework (`git pull`), and run the new `bootstrap.sh` on your repo again:**
+   ```sh
+   ./bootstrap.sh --no-create-repo --dir <your clone> --repo-name <its name> --role <this computer's role> --git-user <you>
+   ```
+   It keeps every file you have, and adds again any of its files that you have deleted since. It adds the scan and its
+   hook, says which secret files your `.gitignore` would let through, and lists what it kept, so you can compare. ⚠
+   If chezmoi reads your repo's top folder, not `home/`, add `scripts/**` to its `.chezmoiignore` before the next
+   apply, or that folder lands in your home folder. In every other clone, turn the hook on yourself: `ln -s
+   ../../scripts/pre-commit.hook .git/hooks/pre-commit`.
+2. **If you have the guard already,** bootstrap keeps your copy: copy `scripts/grep-guard.sh` and
+   `scripts/pre-commit.hook` by hand, and in a private repo set `SCOPE="--secrets"` in the hook.
+3. **The tools are not added to a repo in use.** bootstrap prints the command for your case.
+   If you installed `skeleton/monitoring/` before, run `bootstrap-monitoring.sh` again: it adds `fleet-backup`, and your
+   config files and schedules stay as they are. Once `fleet-backup.conf` names a folder,
+   `bootstrap-monitoring.sh --timers-only` schedules it.
+4. **The links:** if you haven't changed your copies of `docs/design/`, `docs/postmortems/` and `docs/status/`, copy those
+   folders again from `skeleton/`. In project files you have made already, `(RULES.md)` should read
+   `(../design/RULES.md)` in a design and `(../postmortems/RULES.md)` in a postmortem, and `(TEMPLATE-LONG.md)`
+   `(../design/TEMPLATE-LONG.md)`.
+5. **If you load a `.env` file from your shell** the way `guide/06` showed: a placeholder left in it, `<like-this>`,
+   stopped the file halfway in every new terminal. The line there, and `skeleton/env.example`, are corrected.
+
 ## 2026-12-26 — a front door
 
 For someone who arrives from an article or a search, with two additions that matter to everyone.

@@ -1,5 +1,6 @@
 # fleet-binaries.conf — binaries installed OUTSIDE any package manager, which brew/apt/npm therefore
-# cannot see or update. Copy to $HOME/.config/fleet-monitoring/fleet-binaries.conf.
+# cannot see or update. It lives at $HOME/.config/fleet-monitoring/fleet-binaries.conf.
+# In a repo that chezmoi applies, change this file THERE, under home/, not the copy in ~/.config.
 #
 # Why it exists: a health checker installed as a bare binary on a gateway is exactly the thing
 # nobody checks for updates — the package manager's list will never mention it. fleet-update-check
@@ -15,12 +16,14 @@
 #     role           the node's role, as in fleet-nodes.conf
 #     path           absolute, or ~/… for a path in that node's own home folder
 #     kind           upstream = tracked against <source>'s latest GitHub release
-#                    local    = your own script: no upstream, listed so it isn't "unregistered"
+#                    local    = your own script, or a link that an app made and updates itself: no upstream,
+#                               listed so it isn't "unregistered"
 #     source         <owner>/<repo> on GitHub, or - for local
 #     version-regex  extracted from the binary's strings (Go binaries embed their module version,
 #                    which works even for a tool whose --version needs a config); - for local
 #
 # A row with the wrong number of fields is REPORTED, never skipped.
 
-gateway | /usr/local/bin/gatus            | upstream | TwiN/gatus | v5\.[0-9]+\.[0-9]+
-gateway | /usr/local/bin/<your-script.sh> | local    | -          | -
+# Examples, off:
+# gateway | /usr/local/bin/gatus            | upstream | TwiN/gatus | v5\.[0-9]+\.[0-9]+
+# gateway | /usr/local/bin/<your-script.sh> | local    | -          | -

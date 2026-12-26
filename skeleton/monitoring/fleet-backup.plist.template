@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- launchd timer for fleet-backup (macOS): daily at 12:30, when a laptop is usually awake; a run missed
+     while it slept starts at the next wake. bootstrap-monitoring.sh substitutes __HOME__ and __LABEL__, and
+     loads it once fleet-backup.conf names a folder. On Linux, use a systemd timer or cron instead.
+     It sends no mail: the `backup` row in local-checks.conf is what notices a failed or missing run.
+     ⚠ The first run from launchd may raise a privacy prompt for Documents, Desktop, an external disk or a
+     share, and waits until it is answered. Start it once by hand while you are at the screen:
+       launchctl kickstart gui/$(id -u)/__LABEL__
+     On a Mac nobody sits at, start it through the launcher (skeleton/launcher/, guide 17c). -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>__LABEL__</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__HOME__/.local/bin/fleet-backup</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>12</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+    </dict>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:__HOME__/.local/bin</string>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/tmp/fleet-backup.out</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/fleet-backup.err</string>
+</dict>
+</plist>

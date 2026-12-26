@@ -5,7 +5,8 @@ This repo is densely cross-linked and has been renumbered, and a renumbering lea
 damage a filename-only sweep misses. Four checks, over every tracked text file:
 
   1. LINKS   every relative markdown link in a .md file resolves to a file that exists (anchors
-             not checked). Checks 2 and 3 read every tracked text file.
+             not checked), and so does every link to this repo's own pages on GitHub, which the files
+             copied into a user's repo need. Checks 2 and 3 read every tracked text file.
   2. LABELS  a link whose label starts with a chapter number points to THAT chapter:
              [14 · Sharing](19-sharing.md) is wrong even though the file exists.
   3. NAMES   a chapter file named in plain text — a code comment, a template header,
@@ -21,6 +22,7 @@ import os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUIDE = os.path.join(ROOT, "guide")
 TEXT = (".md", ".template", ".example", ".json", ".toml", ".yml", ".yaml", ".sh", ".hook", ".py", ".conf", "")
+OWN = re.compile(r"^https://github\.com/optiquity/optiquity-personal-sre/(?:blob|tree)/main/")
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 CHAPTER = re.compile(r"^(\d{2})([a-z]?)-")
 NAMED = re.compile(r"(?<![\w/.-])(?:guide/)?(\d{2}[a-z]?-[a-z0-9-]+)\.md\b")
@@ -68,6 +70,9 @@ def main():
         base = os.path.dirname(path)
         for n, line in enumerate(lines, 1):
             for label, target in LINK.findall(line):
+                own = OWN.match(target)
+                if own:                                       # a full address: read it from the repo's root
+                    target = os.path.relpath(ROOT, base) + "/" + target[own.end():]
                 if re.match(r"^[a-z]+:", target) or target.startswith("#"):
                     continue
                 t = target.split("#", 1)[0]

@@ -101,10 +101,17 @@ repo, so it lives at the root rather than in the skeleton). It has two layers.
 - Private addresses: `192.168.x.x`, `10.x.x.x`, `172.16–31.x.x`, and the CGNAT range
   `100.64–127.x.x` that mesh VPNs use; tailnet hostnames (`<host>.tail<hex>.ts.net`)
 - Email addresses
-- Secret shapes: private-key headers, `password = "…"`-style assignments, unquoted
-  values for names containing `API_KEY`, `SECRET`, `TOKEN` or `PASSWORD` (a generic `*_KEY=`, such as
-  `SIGNING_KEY=`, is **not** caught — add a pattern if your stack uses them), and common token prefixes (OpenAI/Anthropic `sk-`,
-  GitHub `ghp_`/`github_pat_`, AWS `AKIA`, Slack `xox?-`, Google `AIza`)
+- Secret shapes: private keys (SSH, PGP, age), `password = "…"`-style settings in shell, TOML, JSON and YAML,
+  unquoted values for names containing `API_KEY`, `SECRET`, `TOKEN` or `PASSWORD` (a generic `*_KEY=`, such as
+  `SIGNING_KEY=`, is **not** caught — add a pattern if your stack uses them), `Bearer` tokens, a login inside
+  an address (`postgres://<name>:<password>@<host>`) whose password has a digit in it, and the tokens of
+  common services (OpenAI/Anthropic `sk-`, GitHub `ghp_`/`github_pat_`, AWS `AKIA`, Slack, Google `AIza`, npm,
+  GitLab, Tailscale, Stripe, Hugging Face, Telegram)
+
+**In a private repo, only the last group applies.** Your addresses and names belong there; a key never does.
+`--secrets` keeps the secret shapes, adds `*_KEY=`, and drops the rest. It prints where a hit is and never
+what it says. `bootstrap.sh` sets a new repo up that way ([06 ·
+Secrets](06-secrets.md#verifying-the-discipline-holds)).
 
 It does **not** detect arbitrary high-entropy strings. A random secret with no recognisable
 shape passes, which is one more reason secrets never enter a repo in the first place
@@ -144,7 +151,8 @@ a clean tree.
 - `.git/` internals, and **the guard script itself** (it must contain the patterns it looks for) —
   skipped for the generic patterns only. **Your names are scanned in every file.**
 - **The local names file** (`.grep-guard.local`), which contains the names by definition.
-- **Anything your ignore files exclude** (the tree scan honours `.gitignore`), and **binary files**.
+- **Uncommitted files that your ignore files exclude** (a committed one is read whatever `.gitignore` says), and
+  **binary files**.
 
 A whole-file exclusion for one awkward line hides every other line of that file too. When a
 document needs an example that looks like a secret, reword the example — that is what this repo did

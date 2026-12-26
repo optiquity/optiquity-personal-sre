@@ -1,0 +1,625 @@
+#!/usr/bin/env python3
+"""fleet-backup — copy the folders you name into one dated archive, and prove the archive can be restored.
+
+A small first backup of a computer's documents and settings: it reads a list of folders, writes one compressed
+archive to a disk or a share you choose, then RESTORES that archive into a scratch folder with the same `tar`
+command you would type on a bad day, and compares every file. Only then does the archive get its final name, and
+only then are old ones deleted. (guide § 17, "A backup you have not restored is a hypothesis")
+
+    fleet-backup --dry-run      what would be copied, and where to; writes nothing
+    fleet-backup                copy, restore, compare, then delete archives beyond the number you keep
+
+Config: $HOME/.config/fleet-monitoring/fleet-backup.conf (override --config / $FLEET_BACKUP). One row per line:
+    to        | <folder>            where archives go. It must exist: a missing one is a disk that isn't connected
+    include   | <file or folder>    as many rows as you like; ~ is your home folder
+    exclude   | <what>              a file or folder name, anywhere (node_modules, *.iso) · a full path (~/Documents/Old) ·
+                                    a path inside an include (work/old)
+    keep      | <n>                 how many archives to keep
+    same-disk | yes                 allow the archive on the disk it protects (refused by default)
+
+Get files back, into a NEW folder, never over the originals. In there, each file is under its full path:
+    mkdir ~/restored && tar -xzf <archive> -C ~/restored
+
+An archive is named after the config file, this computer and the time. Several computers can share one config and one
+folder: each deletes only its own. The six characters after the computer's name come from its hardware or its system's
+own number, so they stay when its name changes, and two computers of one name differ. A new computer never deletes an
+old one's archives: that is for you to do.
+
+WHAT IT REFUSES, OR CALLS A FAILURE
+  · an include or destination that is not there; nothing left to copy; a folder or file it cannot read (it lists them,
+    before it copies anything);
+  · a folder, a disk or a share that goes away while it is being copied;
+  · a file that changed while it was being read (a database in use, a disk image, a browser's profile): the copy could
+    be of two halves. Exclude it, and back it up with the program's own export;
+  · a destination on the same disk as what it copies, as your home folder or as the system, unless same-disk says yes.
+    That also catches a disk that is not mounted, on Linux, where its empty folder is still there. ⚠ Two partitions or
+    volumes of one physical disk look like two disks;
+  · a restored file that is missing, extra or different.
+On any failure the unfinished archive is deleted, the older ones are all kept, and the exit is not 0.
+
+WHAT IT LEAVES OUT, AND SAYS SO: sockets, pipes and devices; another disk or share mounted inside an include (give it
+a row of its own); a file deleted while it ran. Links are kept as links, not followed.
+
+WHAT IT IS NOT
+  · Encrypted. The archive holds whatever the folders hold. It is made readable by you alone, on a disk that
+    keeps permissions; many shares and USB sticks don't.
+  · For a media library: every archive is a full copy. It is meant for documents and settings.
+  · Off-site. A copy in the same building does not survive a fire: guide example B21 is that step.
+  · A test of the disk. The restore runs right after the copy, so the computer may read the archive from its
+    memory. Now and then, restore an OLD archive by hand.
+  · A copy of a Mac's extra attributes (Finder tags, a file's "downloaded from" note): contents, names, dates,
+    permissions and links only.
+
+It writes a status file beside the config, with its name (fleet-backup.status), in the form fleet-local-check's
+`backup` check reads, so a backup that fails or stops running is noticed:
+    backup | my backup | ~/.config/fleet-monitoring/fleet-backup.status | 36
+
+The scratch folder needs room for the uncompressed files; set $TMPDIR to put it on another disk. It is private to you,
+and deleted at the end; one that a crash or a power cut left behind is deleted at the start of the next run.
+
+Exit: 0 copied, restored and identical · 1 failed, or another run is still going · 2 config missing or wrong
+"""
+import argparse, contextlib, datetime, fcntl, fnmatch, hashlib, json, os, re, shutil, signal, socket, stat, subprocess
+import sys, tarfile, tempfile, time
+
+DEFAULT_CONFIG = os.path.expanduser("~/.config/fleet-monitoring/fleet-backup.conf")
+SCRATCH = "fleet-backup-restore-"
+SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+CHUNK = 1 << 20
+BEAT_S = 60                 # how often a long run moves progress_updated
+
+
+class Failed(Exception):
+    """The backup did not work; the message is the reason, on one line."""
+
+
+def config_error(msg):
+    print(f"fleet-backup: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def full(path):
+    return os.path.realpath(os.path.expanduser(path))
+
+
+def full_pattern(row):
+    """A full path to leave out, or a pattern. Its own last part is not followed: a link is excluded as the link."""
+    folder, name = os.path.split(os.path.expanduser(row).rstrip("/"))
+    return os.path.join(os.path.realpath(folder), name)
+
+
+def load_config(path):
+    if not os.path.isfile(path):
+        config_error(f"config not found: {path}  (copy fleet-backup.conf.template)")
+    one, many = {}, {"include": [], "exclude": []}
+    with open(path, encoding="utf-8", errors="surrogateescape") as fh:
+        for n, raw in enumerate(fh, 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, sep, value = (p.strip() for p in line.partition("|"))
+            if not sep or not value or key not in ("to", "keep", "same-disk", "include", "exclude"):
+                config_error(f"{path}:{n}: not a row I know: {line}")
+            if key in many:
+                many[key].append(value)
+            elif key in one:
+                config_error(f"{path}:{n}: a second `{key}` row")
+            else:
+                one[key] = value
+    missing = [k for k in ("to", "keep") if k not in one] + ([] if many["include"] else ["include"])
+    if missing:
+        config_error(f"not set up yet: {path} has no row for {', '.join(missing)}. (If chezmoi applies it from your "
+                     "repo, fill it in there.)")
+    if not re.fullmatch(r"[1-9][0-9]*", one["keep"]):
+        config_error(f"keep {one['keep']!r} is not a number of 1 or more")
+    if one.get("same-disk", "no") not in ("yes", "no"):
+        config_error(f"same-disk {one['same-disk']!r}: yes or no")
+    for p in [one["to"], *many["include"]]:
+        if not os.path.isabs(os.path.expanduser(p)):
+            config_error(f"{p}: give the full path, or start it with ~/")
+    return {"keep": int(one["keep"]), "same_disk": one.get("same-disk") == "yes", "to": full(one["to"]),
+            "include": [full(p) for p in many["include"]],
+            "exclude": {p: full_pattern(p) if p.startswith(("/", "~/")) else p.strip("/") for p in many["exclude"]}}
+
+
+def some(items, n=5):
+    return "; ".join(items[:n]) + (f"; and {len(items) - n} more" if len(items) > n else "")
+
+
+class Found:
+    """What there is to copy: `paths` in order, and what was left out, by reason."""
+
+    def __init__(self, cfg):
+        self.cfg, self.paths, self.special, self.mounts, self.used = cfg, {}, [], [], set()
+        self.tops = {}                                   # each include, as it was when the run began
+        self.gone = []                                   # what was there when the run began and is no more
+
+    def excluded(self, path, root):
+        hit = False
+        for row, pattern in self.cfg["exclude"].items():
+            against = path if row.startswith(("/", "~/")) else os.path.relpath(path, root) if "/" in pattern \
+                else os.path.basename(path)
+            if fnmatch.fnmatchcase(against, pattern):
+                self.used.add(row)
+                hit = True
+        return hit
+
+    def add(self, path, mode):
+        if stat.S_ISREG(mode) or stat.S_ISDIR(mode) or stat.S_ISLNK(mode):
+            self.paths[path] = mode                      # a dict keeps the order, and one copy of an overlap
+        else:
+            self.special.append(path)
+
+    def files(self):
+        return [p for p, mode in self.paths.items() if not stat.S_ISDIR(mode)]
+
+
+def find(cfg):
+    """A Found. Raises Failed for anything that is there and cannot be read, all of it at once."""
+    found, to, shut = Found(cfg), os.stat(cfg["to"]), []
+
+    def unlisted(e):
+        if isinstance(e, FileNotFoundError):             # what it held was never listed, so nobody could say it is gone
+            raise Failed(f"{e.filename} went away while its files were being listed. Run it again")
+        shut.append(f"{e.filename}: {e.strerror}")
+
+    for root in cfg["include"]:
+        if not os.path.lexists(root):
+            raise Failed(f"{root} does not exist")
+        top = found.tops[root] = os.lstat(root)
+        if os.path.samestat(top, to):
+            raise Failed(f"{root} is where the archives go, so each one would hold all the others")
+        if not stat.S_ISDIR(top.st_mode):
+            found.add(root, top.st_mode)
+            continue
+        for folder, dirs, files in os.walk(root, onerror=unlisted):
+            # A folder comes right before all it holds, as tar itself writes it: on Linux, tar closes a read-only
+            # folder as soon as it reads the name of something outside it.
+            found.add(folder, stat.S_IFDIR)
+            into = []
+            for name in sorted(dirs + files):
+                path = os.path.join(folder, name)
+                if found.excluded(path, root):
+                    continue
+                try:
+                    st = os.lstat(path)
+                except FileNotFoundError:
+                    found.gone.append(path)
+                    continue
+                except OSError as e:
+                    shut.append(f"{path}: {e.strerror}")
+                    continue
+                if not stat.S_ISDIR(st.st_mode):
+                    found.add(path, st.st_mode)
+                elif st.st_dev != top.st_dev:
+                    found.mounts.append(path)
+                elif not os.path.samestat(st, to):       # the archives' own folder never goes into an archive
+                    into.append(name)
+            dirs[:] = into
+    for path, mode in found.paths.items():
+        if stat.S_ISREG(mode):
+            try:
+                os.close(os.open(path, os.O_RDONLY | os.O_NONBLOCK))
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                shut.append(f"{path}: {e.strerror}")
+    if shut:
+        raise Failed(f"{len(shut)} cannot be read, so nothing was copied. Exclude them, or fix their permissions: "
+                     + some(shut))
+    if not found.files():
+        raise Failed("nothing to copy: the folders are empty, or every file in them is excluded")
+    return found
+
+
+def check_places(cfg):
+    if not os.path.isdir(cfg["to"]):
+        raise Failed(f"{cfg['to']} does not exist. Is its disk or share connected? If it is, make the folder first")
+    if cfg["same_disk"]:
+        return
+    there = os.stat(cfg["to"]).st_dev
+    one_disk = "one dead disk would take both"
+    empty = "it may be the empty folder of a backup disk that isn't connected"
+    for p, what, why in [*((p, p, one_disk) for p in cfg["include"]),
+                         (os.path.expanduser("~"), "your home folder", empty), ("/", "the system", empty)]:
+        if os.path.lexists(p) and os.lstat(p).st_dev == there:
+            raise Failed(f"{cfg['to']} is on the same disk as {what}: {why}. If the backup disk is connected and this is "
+                         "what you want, add the row: same-disk | yes")
+
+
+class Status:
+    """The status file: KEY=value lines, replaced whole, so a reader never sees half of one."""
+
+    def __init__(self, path):
+        self.path, self.beat_at = path, 0.0
+        self.f = {"state": "running", "started": self.now(), "progress_updated": self.now()}
+
+    @staticmethod
+    def now():
+        return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+    def write(self, **fields):
+        self.f.update(fields)
+        replace_file(self.path, "".join(f"{k}={' '.join(str(v).split())}\n" for k, v in self.f.items()))
+
+    def beat(self):
+        if time.monotonic() - self.beat_at >= BEAT_S:
+            self.beat_at = time.monotonic()
+            self.write(progress_updated=self.now())
+
+
+def lock_or_leave(path):
+    """One run at a time. Returns the open file, which holds the lock until the program ends."""
+    fh = open(path, "a", encoding="utf-8")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("fleet-backup: another run is still going; this one did nothing", file=sys.stderr)
+        sys.exit(1)
+    return fh
+
+
+def replace_file(path, text):
+    """Written whole or not at all, a power cut included."""
+    with open(f"{path}.new", "w", encoding="utf-8", errors="replace") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(f"{path}.new", path)
+
+
+def machine():
+    """What tells this computer from any other, whatever it is called and whatever files are copied to it."""
+    for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        with contextlib.suppress(OSError), open(path, encoding="ascii", errors="replace") as fh:
+            if len(text := fh.read().strip()) >= 32:
+                return text
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        out = subprocess.run(["/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True,
+                             timeout=20, stdin=subprocess.DEVNULL).stdout
+        if m := re.search(r'"IOPlatformUUID" = "([^"]+)"', out):
+            return m.group(1)
+    return socket.gethostname()                          # neither: then a new name makes it a new computer
+
+
+class Memory:
+    """The scratch folders in use, kept in a file, so that one a crash left behind is found and deleted."""
+
+    def __init__(self, path):
+        self.path = path
+        try:
+            with open(path, encoding="utf-8") as fh:
+                self.scratch = [str(p) for p in json.load(fh)["scratch"]][-20:]
+        except (FileNotFoundError, ValueError, KeyError, TypeError):
+            self.scratch = []
+        self.save()
+
+    def save(self):
+        replace_file(self.path, json.dumps({"scratch": self.scratch}) + "\n")
+
+    def in_use(self, folder):
+        self.scratch.append(folder)
+        self.save()
+
+    def done_with(self, folder):
+        self.scratch.remove(folder)
+        self.save()
+
+    def clear_leftovers(self):
+        for p in list(self.scratch):                     # one that isn't there stays on the list: its disk may be away
+            if os.path.basename(p).startswith(SCRATCH) and os.path.isdir(p) and not os.path.islink(p) \
+                    and os.stat(p).st_uid == os.getuid():
+                remove_tree(p)
+                print("note:         deleted the scratch folder of a run that was cut off")
+                self.done_with(p)
+
+
+@contextlib.contextmanager
+def undisturbed():
+    """Ctrl-C, a closed window and a shutdown wait: what runs in here is short, and half of it is worse than none."""
+    was = {s: signal.signal(s, signal.SIG_IGN) for s in SIGNALS}
+    try:
+        yield
+    finally:
+        for s, handler in was.items():
+            signal.signal(s, handler)
+
+
+class HashingReader:
+    """Hands a file to tarfile and hashes exactly the bytes it handed over. A file that ends early is filled up with
+    zeros and marked, so the run can go on and name every such file at the end."""
+
+    def __init__(self, path, fh, beat):
+        self.path, self.fh, self.beat, self.sha, self.short = path, fh, beat, hashlib.sha256(), False
+
+    def read(self, n):
+        try:
+            data = self.fh.read(n)
+        except OSError as e:
+            raise Failed(f"cannot read {self.path}: {e.strerror or e}")
+        self.sha.update(data)
+        self.beat()
+        if len(data) < n:
+            self.short = True
+            data += b"\0" * (n - len(data))
+        return data
+
+
+class ArchiveFile:
+    """Where the archive's bytes go. Once a write fails (a full disk), later ones are dropped: the archive is lost
+    already, and closing it must not fail a second time."""
+
+    def __init__(self, path):
+        self.fh, self.broken = open(path, "wb", buffering=0), False
+
+    def write(self, data):
+        view = memoryview(data)
+        while view and not self.broken:
+            try:
+                view = view[self.fh.write(view):]
+            except OSError:
+                self.broken = True
+                raise
+        return len(data)
+
+    def flush(self):
+        pass
+
+
+def pack(found, archive, beat):
+    """Write the archive. Returns ({path: its sha256, "-> target" for a link, or "folder"}, bytes read)."""
+    seen, size, changed = {}, 0, []
+    out = ArchiveFile(archive)
+    # GNU format stores a name as its own bytes, so `tar` restores any name whatever the language setting
+    with out.fh, tarfile.open(fileobj=out, mode="w:gz", format=tarfile.GNU_FORMAT, compresslevel=6) as tar:
+        for p, mode in found.paths.items():
+            beat()
+            try:
+                before = os.lstat(p)
+                info = tar.gettarinfo(p)
+                fh = open(p, "rb") if stat.S_ISREG(before.st_mode) else None
+            except FileNotFoundError:
+                found.gone.append(p)
+                continue
+            except OSError as e:
+                raise Failed(f"cannot read {p}: {e.strerror or e}")
+            if info is None or stat.S_IFMT(before.st_mode) != stat.S_IFMT(mode):
+                changed.append(p)                        # a file became a folder, or a socket
+                if fh:
+                    fh.close()
+                continue
+            if fh is None:
+                tar.addfile(info)
+                seen[p] = f"-> {info.linkname}" if info.issym() else "folder"
+                continue
+            info.type, info.linkname, info.size = tarfile.REGTYPE, "", before.st_size      # a hard link: a full copy
+            with fh:
+                reader = HashingReader(p, fh, beat)
+                tar.addfile(info, reader)
+                after = os.fstat(fh.fileno())
+            if reader.short or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                changed.append(p)
+            seen[p] = reader.sha.hexdigest()
+            size += before.st_size
+        if changed:
+            raise Failed(f"{len(changed)} changed while being copied, so the copy could be of two halves. If a program "
+                         f"keeps it open, exclude it and use that program's own export: {some(changed)}")
+        tar.close()
+        os.fsync(out.fh.fileno())
+    return seen, size
+
+
+def still_there(found):
+    """A file deleted while this ran is ordinary. A folder or a disk that went away took all it held with it, and one
+    that is back by now, such as a disk on a loose cable, left out all that was read meanwhile."""
+    for root, top in found.tops.items():
+        now = os.lstat(root) if os.path.lexists(root) else None
+        # a single file may have been replaced by its editor, so there only the disk must be the same
+        if now is None or now.st_dev != top.st_dev or (stat.S_ISDIR(top.st_mode) and not os.path.samestat(now, top)):
+            raise Failed(f"{root} went away while it was being copied. Was its disk or share disconnected?")
+    lost = sorted({os.path.dirname(p) for p in found.gone if not os.path.isdir(os.path.dirname(p))})
+    if lost:
+        raise Failed(f"{len(lost)} folder(s) went away while being copied: {some(lost)}")
+    back = [p for p in found.gone if os.path.lexists(p)]
+    if back:
+        raise Failed(f"{len(back)} went away and came back while being copied. Does a disk or a share drop out? {some(back)}")
+
+
+def sha256(path, beat):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(CHUNK), b""):
+            h.update(block)
+            beat()
+    return h.hexdigest()
+
+
+def remove_tree(top):
+    """Delete the scratch folder, even where the restored folders came back read-only."""
+    for folder, _, _ in os.walk(top):
+        os.chmod(folder, 0o700)
+    shutil.rmtree(top)
+
+
+def untar(archive, folder, beat):
+    p = subprocess.Popen(["tar", "-xzf", archive, "-C", folder], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.PIPE, text=True, errors="replace")
+    try:
+        while True:
+            try:
+                _, err = p.communicate(timeout=5)
+                break
+            except subprocess.TimeoutExpired:
+                beat()
+    except BaseException:
+        p.kill()
+        p.wait()
+        raise
+    if p.returncode != 0:
+        raise Failed(f"restore test: tar exited {p.returncode}: {(err.strip().splitlines() or ['no message'])[0]}")
+
+
+def restore_test(archive, seen, size, beat, memory):
+    """Restore the whole archive with `tar`, and compare what came back with what was read. Returns how many files."""
+    scratch = tempfile.mkdtemp(prefix=SCRATCH)
+    try:
+        memory.in_use(scratch)
+        free = shutil.disk_usage(scratch).free
+        if free < size * 1.05:
+            raise Failed(f"no room for the restore test: {human(size)} needed, {human(free)} free in "
+                         f"{os.path.dirname(scratch)}. Set TMPDIR to a folder on a bigger disk")
+        untar(archive, scratch, beat)
+        back = {}
+        for folder, dirs, files in os.walk(scratch):
+            for name in dirs + files:
+                here = os.path.join(folder, name)
+                original = here[len(scratch):]
+                if os.path.islink(here):
+                    back[original] = f"-> {os.readlink(here)}"
+                elif os.path.isdir(here):
+                    back[original] = "folder"
+                else:
+                    back[original] = sha256(here, beat)
+        lost = [p for p in seen if p not in back]
+        # tar also makes the folders above an include, which were never listed
+        extra = [p for p in back if p not in seen and not any(s.startswith(p + "/") for s in seen)]
+        differ = [p for p in seen if p in back and back[p] != seen[p]]
+        for what, which in (("did not come back", lost), ("came back and was never copied", extra),
+                            ("came back different", differ)):
+            if which:
+                raise Failed(f"restore test: {len(which)} {what}: {some(which)}")
+        return sum(1 for p in seen if back[p] != "folder")
+    finally:
+        with undisturbed():
+            remove_tree(scratch)
+            memory.done_with(scratch)
+
+
+def human(n):
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if n < 1000:
+            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
+        n /= 1000
+    return f"{n:.1f} TB"
+
+
+def left_out(found, every_row=False):
+    """What was not copied, a line for each reason. An exclude row that matched nothing is often a typing mistake: a
+    path is always named, a plain name only in a dry run, since node_modules may well not be there."""
+    if found.special:
+        print(f"left out:     {len(found.special)} socket(s), pipe(s) or device(s), which hold no data to copy")
+    if found.mounts:
+        print(f"left out:     another disk or share, which needs an include row of its own: {some(found.mounts)}")
+    if found.gone:
+        print(f"left out:     {len(found.gone)} deleted while this ran: {some(found.gone)}")
+    idle = [row for row in found.cfg["exclude"] if row not in found.used and (every_row or "/" in row)]
+    if idle:
+        print(f"excluded nothing: {some(idle)}")
+
+
+def run(cfg, name, computer, number, status, memory):
+    """The whole backup. Returns (files copied, files that came back identical)."""
+    memory.clear_leftovers()
+    check_places(cfg)
+    found = find(cfg)
+    partial = os.path.join(cfg["to"], f".{name}-{number}.partial")         # one name, so a killed run's is replaced
+    try:
+        if os.path.lexists(partial):
+            os.unlink(partial)
+        os.close(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        seen, size = pack(found, partial, status.beat)
+        still_there(found)
+        verified = restore_test(partial, seen, size, status.beat, memory)
+        for s in SIGNALS:                               # proven: from here to the status file nothing stops it
+            signal.signal(s, signal.SIG_IGN)
+        final = os.path.join(cfg["to"], f"{name}-{computer}-{number}-{datetime.datetime.now():%Y%m%d-%H%M%S}.tar.gz")
+        os.rename(partial, final)
+    finally:
+        with undisturbed():
+            if os.path.lexists(partial):
+                os.unlink(partial)
+    # by its number, whatever the computer was called that day: a laptop's name can change with the network
+    mine = re.compile(rf"{re.escape(name)}-[A-Za-z0-9-]+-{number}-(\d{{8}}-\d{{6}})\.tar\.gz")
+    kept = sorted((f for f in os.listdir(cfg["to"]) if mine.fullmatch(f)), key=lambda f: mine.fullmatch(f).group(1))
+    # never the one just made, even where a wrong clock once gave an older one a later date
+    old = [f for f in kept[:-cfg["keep"]] if f != os.path.basename(final)]
+    for f in old:
+        os.unlink(os.path.join(cfg["to"], f))
+    copied = sum(1 for v in seen.values() if v != "folder")
+    print(f"copied:       {copied} file(s), {human(size)}, to {final} ({human(os.path.getsize(final))})")
+    print(f"restore test: all {verified} came back identical")
+    left_out(found)
+    print(f"kept:         {len(kept) - len(old)} archive(s) of this computer, of at most {cfg['keep']}"
+          + (f"; deleted {len(old)} older" if old else ""))
+    return copied, verified
+
+
+def dry_run(cfg):
+    check_places(cfg)
+    found = find(cfg)
+    files = found.files()
+    size = sum(os.lstat(p).st_size for p in files if stat.S_ISREG(found.paths[p]))
+    print(f"would copy {len(files)} file(s), {human(size)} before compression, to {cfg['to']}:")
+    for root in cfg["include"]:
+        n = sum(1 for p in files if p == root or p.startswith(root.rstrip("/") + "/"))
+        print(f"  {n:>8}  {root}")
+    left_out(found, every_row=True)
+    print("nothing was written")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="One dated archive of the folders you name, restored and compared.")
+    ap.add_argument("--config", default=os.environ.get("FLEET_BACKUP", DEFAULT_CONFIG))
+    ap.add_argument("--dry-run", action="store_true", help="say what would be copied, and where to; write nothing")
+    a = ap.parse_args()
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")            # a file name this terminal can't print must not stop a backup
+    cfg = load_config(a.config)
+    if a.dry_run:
+        try:
+            dry_run(cfg)
+        except (Failed, OSError) as e:
+            print(f"fleet-backup: this would FAIL: {e}", file=sys.stderr)
+            return 1
+        return 0
+
+    beside = os.path.splitext(os.path.abspath(a.config))[0]          # the config's own name: two configs, two backups
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", os.path.basename(beside))
+    computer = re.sub(r"[^A-Za-z0-9]+", "-", socket.gethostname().split(".")[0]).strip("-") or "computer"
+    number = hashlib.sha256(machine().encode()).hexdigest()[:6]
+    status, why = Status(f"{beside}.status"), "stopped before it finished"
+    try:
+        lock = lock_or_leave(f"{beside}.lock")
+        memory = Memory(f"{beside}.memory")
+        status.write()
+    except OSError as e:
+        print(f"fleet-backup: FAILED: {e.filename}: {e.strerror}. Did it once run as another user?", file=sys.stderr)
+        return 1
+
+    def stopped(*_):
+        sys.exit("fleet-backup: stopped; nothing was kept from this run")
+    for s in SIGNALS:
+        if signal.getsignal(s) != signal.SIG_IGN:        # nohup asked for a closed window to be ignored
+            signal.signal(s, stopped)
+    try:
+        copied, verified = run(cfg, name, computer, number, status, memory)
+        why = None
+    except Failed as e:
+        why = str(e)
+    except OSError as e:
+        why = f"{e.filename or cfg['to']}: {e.strerror or e}"
+    finally:
+        if why:
+            with undisturbed():
+                status.write(state="done", finished=status.now(), result="failed", why=why)
+    if why:
+        print(f"fleet-backup: FAILED: {why}", file=sys.stderr)
+        return 1
+    status.write(state="done", finished=status.now(), result="ok", listings_match="yes", uploaded=copied,
+                 verified=verified)
+    lock.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

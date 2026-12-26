@@ -58,7 +58,7 @@ anything is installed). Two habits worth keeping:
 
 A drop-in ships in [`../skeleton/monitoring/`](../skeleton/monitoring/), along with a minimal
 Gatus unit in its README. The monitoring tools' scheduled runs ship as **launchd** plists (macOS)
-only. On Linux you write the systemd timers yourself, and `bootstrap-monitoring.sh --with-timer`
+only. On Linux you write the systemd timers yourself, and `bootstrap-monitoring.sh --timers-only`
 tells you which.
 
 ## Secret store — ⛏ verify

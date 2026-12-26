@@ -8,7 +8,7 @@ and [`../postmortems/`](../postmortems/RULES.md). Copy this file to `docs/status
 
 `docs/<project>/STATUS.md`, from `TEMPLATE.md`, **created when the project opens** — by the same action
 that creates its design doc and postmortem draft. The order a new project's files are written and landed
-in: [`../sessions/STARTING.md`](../sessions/STARTING.md) part C, which applies with one session per repo
+in: [`sessions/STARTING.md`](https://github.com/optiquity/optiquity-personal-sre/blob/main/skeleton/sessions/STARTING.md) part C, which applies with one session per repo
 too.
 
 ## S2 · It is where the project stands — nothing else is
@@ -25,7 +25,7 @@ word**.
 - **Read first** by any session that starts on the project, resumes it, or continues after a context
   summary — with its design and postmortem.
 - **Current state entries are dated, and every claim carries its evidence or says "unverified"**
-  ([principle 18](../../guide/03-governance-rules.md)). Newer entries go last; an entry that proves
+  ([principle 18](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/03-governance-rules.md)). Newer entries go last; an entry that proves
   wrong is corrected with a dated note, never silently rewritten.
 
 ## S4 · Dated items are the record
