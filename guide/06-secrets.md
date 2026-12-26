@@ -299,6 +299,26 @@ tiny — the worst it can do is *read* a secret it was already entitled to.
 A concrete example skill using this pattern ships in the skeleton
 ([12 · Agents & skills](12-agents-skills.md)).
 
+### Signing in to a website without the assistant seeing the password
+
+Whatever a helper prints goes to the assistant, and so to its provider (next section). For websites, the source fleet
+now has one helper that does the whole step: it reads the login from the vault, types it, submits, and prints only
+*done* or *failed*. Building it showed that hiding the typing is not enough:
+
+- **The browser tool gives the password away twice.** It repeats the text it types, and every later snapshot of the
+  page shows a filled password box in plain text. So the helper passes on nothing the tool prints, and never ends with
+  a box still filled: it opens the page again, or closes it.
+- **Look more than once.** A page can redraw its form and put the password back.
+- **Don't hand the password to the page to search for.** Parts of a page can belong to other sites. Read the boxes out,
+  and compare outside the page.
+- **Type only into the entry's own site,** over https, and a password only into a password box. A page that lures the
+  assistant elsewhere then gets nothing.
+- **If the browser tool itself fails or hangs, close the session.**
+- **Have the vault reader refuse to print a secret** unless a program asks for it with an option of its own. That stops
+  the accident, not intent: an assistant with your rights could use the option too.
+
+*Tested with a real browser and made-up values. Not used on a real site yet.*
+
 ## What the assistant's provider sees
 
 Keeping secrets out of git doesn't keep them from the assistant. **Whatever it reads goes to its provider:** files,

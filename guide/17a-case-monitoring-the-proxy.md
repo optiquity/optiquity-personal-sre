@@ -119,7 +119,7 @@ failing with *"no space left on device"* against **8 TB of free space.**
 ([03a](03a-case-four-wrong-causes.md) tells that part). **By then the drive had been running slow for about
 three weeks.** The NAS keeps a history of each drive's response times, and for most of those weeks this
 drive's slowest responses took about twice as long as those of the drives of the same age beside it.
-Nothing read that history. The monitoring's view of the NAS was *reachability*, and the NAS answered pings
+Nothing read that history then; a daily check does now ([17](17-monitoring.md#slower-than-its-neighbours-a-sign-that-comes-before-the-errors)). The monitoring's view of the NAS was *reachability*, and the NAS answered pings
 throughout.
 
 ⚠ **The storage vendor's own management UI reported all drives "Healthy" — while its own backend

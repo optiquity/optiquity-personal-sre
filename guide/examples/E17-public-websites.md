@@ -162,6 +162,26 @@ feature. The one real weakness is HTTPS — a browser asked for `https://<alias>
 certificate for *that* name before any redirect can happen, and registrar forwarding often cannot
 supply one. `http://` works. If an alias ever carries real traffic, migrate that one deliberately.
 
+**A domain that never uses mail should say so.** Anyone can write a mail that claims to come from it. Three records
+ask receiving servers to refuse those, and say that the domain takes no mail either. A server that doesn't check them
+won't refuse anything:
+
+| Name | Type | Value |
+|---|---|---|
+| `<domain>` | `MX` | `0 .` |
+| `<domain>` | `TXT` | `v=spf1 -all` |
+| `_dmarc.<domain>` | `TXT` | `v=DMARC1; p=reject` |
+
+- **Only where it is true.** Check first that no form, newsletter or service sends mail from that name.
+- **The three together, as a step of their own,** after the site is public, never with a nameserver move or any other
+  DNS change.
+- **Leave the domain's other `TXT` records alone.** The same name often has one that proves to a search engine who owns
+  the site. Add the SPF record beside it.
+- **Then watch each record.** Nothing you use would complain if one disappeared. Have your monitoring ask a public
+  resolver for each: rarely, and with a few misses allowed, because a lookup can fail by itself. Look for the SPF text
+  *among* the answers, since their order changes. Prove the alert by pointing the check for a minute at a domain that
+  does take mail: a changed expected value would only prove that the check can fail, not that it notices this.
+
 ### The gate: diff, don't trust the import
 
 Providers scan and import existing records automatically. **"Usually correct" is not good enough for

@@ -3,6 +3,16 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-26 — four lessons from the week
+
+- `guide/17-monitoring.md`: a drive that is slower than its neighbours, weeks before its first error; and replaying a
+  new alarm on old records before you trust it.
+- `guide/06-secrets.md`: what a helper has to get right to sign in to a website without the assistant seeing the
+  password.
+- `guide/12-agents-skills.md`: what the folder you use a copied skill in can make it run. **If you copied a skill that
+  starts another program,** check it.
+- `E17`: three records for a domain that never uses mail, and a check for each.
+
 ## 2026-12-26 — the scan for secrets reads the value too
 
 With `--secrets`, a setting whose name ends in `_url`, `_command`, `_file` and the like was passed without a look at its

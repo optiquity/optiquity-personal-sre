@@ -83,6 +83,29 @@ converter in the source fleet, built on an upstream tool, whose files a separate
 now run in its tests. The single-piece assumption was caught before release, and each documentation
 error was confirmed against the upstream source or the package registry.*
 
+### Slower than its neighbours: a sign that comes before the errors
+
+A drive can answer more and more slowly for weeks before its first error, and no check that asks *is it up?* or
+*are there errors?* will notice ([17a](17a-case-monitoring-the-proxy.md), part 5). After such a failure, the source
+fleet added a daily check. It reads the history of response times that the NAS keeps anyway, takes the slowest 1% of
+each drive's requests, and compares that figure with the other drives in the same enclosure. A drive more than twice
+as slow as they are, three days running, turns the check red.
+
+Three choices make it usable:
+
+- **Neighbours, not a fixed limit.** On a busy day every drive's figure doubles. And only neighbours with the same
+  work: compared with drives in another enclosure, healthy ones turned red ten times in the old records.
+- **The slowest requests, not the typical one.** In the weeks before the failure the drive's typical request took
+  only about a fifth longer than its neighbours', which is easy to miss. Its slowest 1% took more than twice as long.
+- **Days, not seconds.** An earlier check judged the load of the moment, and was retired after about twenty false
+  alarms in a month.
+
+**Replay a new alarm on old records before you trust it.** Would it have fired for the failure it was built for? How
+early? And for anything healthy? On eleven months of records, this one first turned red more than seven months before
+the failure was found, and never for a healthy drive. It also went green again between bad spells, once for a week
+shortly before the end, so a green result still names any drive that was slow in the last 60 days. *That is still one failed drive. One that dies without slowing
+down first gives no warning here.*
+
 ## Liveness is not completion
 
 The rule above has a batch-job twin, and it is the one that will fool you. For a *service*, "up but

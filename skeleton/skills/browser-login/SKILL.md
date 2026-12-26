@@ -34,7 +34,8 @@ import feature) for *creating* data; use this for read/update/delete that only t
 ⚠ **As written, the assistant sees the value, and so does its provider** ([what that
 means](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/06-secrets.md#what-the-assistants-provider-sees)).
 It suits a password you could replace tomorrow. Better, where your tools allow it: a helper that passes the value from
-the vault straight to the program that needs it and prints only *done* or *failed*.
+the vault straight to the program that needs it and prints only *done* or *failed* ([what such a helper has to
+get right](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/06-secrets.md#signing-in-to-a-website-without-the-assistant-seeing-the-password)).
 
 ## CRUD, carefully
 

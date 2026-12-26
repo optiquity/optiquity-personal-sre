@@ -73,6 +73,21 @@ Vendors and other developers publish good skills. Copying one in is fine, but ke
   from the matching release whenever you upgrade that tool. The tool's update, which your checker does
   report, is the reminder.
 
+⚠ **If a skill starts a program, ask what the folder you use it in can change.** The program starts in the project you
+have open, which may be someone else's, and it can obey files it finds there. One copied skill in the source fleet
+could be made to run a stranger's program in three ways: through a `.env` of its own, through the `.env` that its
+runtime loads by itself, and through the runtime's settings file, which can name a program to run first. Each was
+tried, then closed, and the first fix closed only one of them. The skill also calls an AI tool, which would have read
+the project's instructions file; that was closed too. So:
+
+- **Read what it runs,** not only its instructions.
+- **Start the inner program in a new, empty folder,** with the right to write only there, and copy the result out.
+- **Turn off what it reads from the project,** its own settings and its runtime's.
+- **Test it in a hostile folder:** plant a harmless program for each way in, and see that none runs.
+
+The copy is then no longer unmodified. Note each change beside its origin, and have the script that installs it stop
+when the text it changes isn't there exactly once: a newer version may have moved it.
+
 ## Subagents — delegation and parallelism
 
 A **subagent** is a fresh operator instance the main operator spawns to handle a scoped piece
