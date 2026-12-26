@@ -85,6 +85,9 @@ change a listed step, **the revised list becomes the plan and is confirmed again
 proceeds; steps not on the list still need their own approval, and **every later commit repeats the
 preview**, so you see a fresh list at each one.
 
+**Only steps that follow from this commit belong on the list.** An unrelated deletion, update or new job is
+its own question (principle 19, below): a yes to the commit doesn't cover it, even if it was listed.
+
 **Why:** the commit is the moment momentum takes over. Seeing the queued next steps lets you
 redirect *before* they run — approving the commit implicitly approves the previewed steps, so
 they must be visible.
@@ -113,7 +116,7 @@ and docs (see [04 · Structure](04-structure.md)), not in the operator's convers
 Each project's own status file says where it stands and what happens next
 ([04 · Structure](04-structure.md#where-a-project-stands--its-status-file)).
 
-**Why:** memory is lost at the end of a session; a deferred task mentioned only in chat is a
+**Why:** what was only said in a chat is gone when the session ends; a deferred task mentioned only in chat is a
 task forgotten. If it matters, it's written down.
 
 ### 9. No silent deferral
@@ -151,8 +154,8 @@ and the *version of the tool that read it* — a stale validator or a floating t
 difference that doesn't exist.
 
 **Exclusions are registered, reasoned, and visible.** Self-updating software, a deliberately frozen
-version, a declined proposal, an unused tool awaiting removal — each recorded with its reason, and a
-revisit date where the decision is time-bound. Excluded items are still discovered and **counted**,
+version, a declined proposal, an unused tool awaiting removal — each recorded with its reason and a
+revisit date (a self-updating app needs none): a hold with no date is one nobody revisits. Excluded items are still discovered and **counted**,
 because an exclusion that disappears from view is indistinguishable from a gap in coverage.
 
 **A denial is a durable answer**, not an invitation to re-ask next week. Re-propose only when the
@@ -313,6 +316,10 @@ prompt in the design template.
 that says where the project stands
 ([04 · Structure](04-structure.md#where-a-project-stands--its-status-file)).
 
+A change can also be [too small to be a project](04-structure.md#too-small-to-be-a-project).
+
+**Why:** a change that can be undone with nobody noticing works, but isn't done.
+
 The mechanism is in [04 · Structure](04-structure.md#what-a-project-settles-before-it-starts).
 
 ### 16. Stateful services are registered, pinned, backed up, and restore-tested
@@ -391,14 +398,29 @@ coverage sits unread in the repo.
 **It applies to recorded status too.** A registry line saying *stable* or *next* is a claim with an
 age. See [04 · Structure](04-structure.md), "Status decays".
 
+### 19. Ask so the owner can answer
+
+An unanswered question is still open. Silence is not a yes: the operator asks again, and builds nothing that
+depends on it. It puts decisions one at a time, each with its recommendation, and never asks for one yes to
+cover several unrelated things. Every request stands on its own, in plain words, for someone who comes back
+hours later and remembers none of the session: what it is, what will change, and what is needed from you.
+
+Principle 5 still holds: a yes to a commit covers the steps listed with it that follow from it.
+
+**Why:** an operator once took an unanswered design question as agreement, and a whole day's work had to be
+undone. The story, and the other habits that go with this one, are in
+[02 · The operator](02-operator.md#before-building-restate-the-end-state-and-wait-for-every-yes). The starter
+rules file carries them in its section *Working with the owner*.
+
 ## Encoding the rules: the rules file
 
 The operator reads a **rules file** at the repo root — for Claude Code this is `CLAUDE.md`;
 Codex uses `AGENTS.md`; other CLIs have their own (see
 [12 · Agents & skills](12-agents-skills.md)). The framework ships a **template** you tune:
-`skeleton/CLAUDE.md.template`. Its rules 1–18 are the principles above, **in the same order and
+`skeleton/CLAUDE.md.template`. Its rules 1–19 are the principles above, **in the same order and
 with the same titles**, so "Rule 7" means the same thing in your rules file, in this guide, and in
-anyone else's repo built from it. Your own rules go after them. A check in the framework's CI
+anyone else's repo built from it. Each carries a one-line reason, and a short table says which ones need
+something in place first. Your own rules start at 50, which leaves room for later principles. A check in the framework's CI
 (`scripts/check-rules-templates.py`) keeps the template's numbering matched to this chapter.
 
 A good rules file has these parts:
@@ -414,6 +436,7 @@ A good rules file has these parts:
    (credentials, SSH config) and off-limits without instruction.
 5. **Remote-node rules** — if you have a `server`, how the operator reaches it and what still
    requires approval there (same gates as local).
+6. **Working with the owner** — the habits that go with principle 19, from [02 · The operator](02-operator.md).
 
 Keep it **specific and locked**. Vague rules ("be careful") don't constrain; concrete ones
 ("no `git add` without approval") do.

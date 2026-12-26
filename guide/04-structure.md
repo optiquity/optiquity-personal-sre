@@ -5,7 +5,7 @@ The framework organizes all work into **projects**, indexed by a **registry**, a
 surfaced through a **status dashboard** — so the state of your whole system is legible without
 holding it in your head.
 
-## Everything is a project
+## Work is organized into projects
 
 A **project** is a tracked unit of work — a migration, a service you're standing up, a tool
 you're adopting, a recurring maintenance thread. Each project is a folder:
@@ -25,6 +25,20 @@ docs/
 Projects are **the unit of organization and the unit of memory**. When the operator finishes a
 migration, the record isn't in the chat — it's in `docs/<project>/`, with what was done, verified,
 and deferred. Six months later, that folder answers "what did we do and why."
+
+### Too small to be a project
+
+Not every change needs a folder. **Make it a project if any of these is true:**
+
+- something in it has to keep working, and nobody would notice if it stopped;
+- it holds data you can't recreate, or makes something reachable from outside;
+- it takes more than one session, or has to wait for something;
+- someone will ask later why it was done this way.
+
+Otherwise it is a small change. The rules still apply; the commit message says why it was made. If it touches
+something you already run, add a line to that project's `STATUS.md`. The source fleet keeps a few standing
+projects for this, such as the upkeep of one machine, so that a small fix has a home without a folder of its
+own. **If a small change grows into one of the four, open the project then.**
 
 ## Where files live — mechanism, not topic
 

@@ -1,8 +1,11 @@
 # CLAUDE.md — <your-repo-name>
 
 Behavioral instructions for the AI operator (Claude Code) when running in this repository.
-Tune the placeholders and rules to your setup. See the framework guide `guide/03-governance-rules.md`
-for the reasoning behind each rule.
+Tune the placeholders and rules to your setup. `guide/03-governance-rules.md` gives the full reasoning
+behind each rule.
+
+**Paths that start with `guide/` or `skeleton/` are in the framework, not in this repo:**
+<https://github.com/optiquity/optiquity-personal-sre>
 
 > This file is the operator's **judgment layer**. Pair it with the CLI permission settings
 > (`guide/10-permissions.md`) for defense in depth.
@@ -22,9 +25,25 @@ via the config manager; never edit a machine directly.
 
 ## Rules (locked behavioral guardrails)
 
-Re-read these before every commit (Rule 6). Rules 1–18 are the framework's principles, in the same
-order and with the same titles as `guide/03-governance-rules.md`, so a number means the same thing
-here, in the guide and in every other repo built from it. Your own rules start at 19.
+Rules 1–19 are the framework's principles, in the same order and with the same titles as
+`guide/03-governance-rules.md`, so a number means the same thing here, in the guide and in every other
+repo built from it. Your own rules start at 50, further down.
+
+**The owner** is the person this repo belongs to; **the operator** is you, the AI assistant. Three
+older wordings differ: in rule 11, *you* is the owner; in rule 12, the *owner* of a plan is a session; in
+rule 13, *the operator* is the owner.
+
+**Some rules need something in place first:**
+
+| Rule | Needs | Until then |
+|---|---|---|
+| 4 | a place to keep backups | a dated copy in a folder outside this repo |
+| 7, 12, 13 | a second node, or a second session at the same time | nothing to do |
+| 11 | the update checker (`skeleton/monitoring/`) | check by hand, and say when that was last done |
+| 14, 15 | `docs/design/`, `docs/postmortems/` and `docs/status/` (`bootstrap.sh` adds them) | copy them from the framework's `skeleton/` |
+| 16 | the update checker, and a scheduled backup restored from at least once | run nothing that holds data you can't recreate |
+| 17 | monitoring, with its alert seen to fire | nothing is reachable from outside; your own devices on a private mesh count as inside |
+| 51 | a status view, which is optional | skip it |
 
 1. **No destructive or material action without explicit approval.** Requires approval: applying
    config to any node (`chezmoi apply`); deleting or overwriting a file that isn't in a repo or
@@ -36,54 +55,68 @@ here, in the guide and in every other repo built from it. Your own rules start a
    manager's other state-changing commands (add, re-add, forget, merge) and any script that touches
    many paths in one run; the config manager's per-node settings file (untracked). Needs no approval:
    reads, creating a *new* file, scratch under `/tmp`, backup copies.
+   *Why: these are the actions this repo can't undo.*
 
 2. **No version-control state changes without explicit approval.** Every time, any tool path:
    `git add` (staging counts), `commit`, `push` (any remote), `rm`/`mv`/`reset`/`restore`/
    `checkout` of tracked paths, `clean`, branch/tag delete or rewrite, and any host mutation
-   (PR/issue/repo/release create·edit·merge·close). Read-only queries are always fine. One approval
-   may cover a whole landing (stage, commit, fetch, rebase, checks, push without force) when the request
-   says so and names the change; it never covers a force-push, or a further change that wasn't listed
-   with the request (rule 5).
+   (PR/issue/repo/release create·edit·merge·close). One approval may cover a whole
+   landing (stage, commit, fetch, rebase, checks, push without force) when the request says so and names
+   the change; it never covers a force-push, or a further change that wasn't listed with the request
+   (rule 5).
+   *Why: the history is the audit log; gating staging too lets the owner see what will enter it.*
 
 3. **Secrets never enter version control.** `.env`, tokens, keys, credentials, auth files —
    permanently excluded by the ignore files. When in doubt, don't stage it.
+   *Why: a secret in git history stays exposed, even after it is deleted.*
 
 4. **Back up before you apply.** Every action that overwrites live state (`chezmoi apply`,
    replacing files) is preceded by a timestamped backup of what it will touch.
+   *Why: only a backup makes "reversible" true.*
 
 5. **Preview the next steps before a commit.** Before requesting commit approval, list the next
    steps that will follow the commit + push; if none are queued, say so. Silence on the listed
    steps when granting commit approval is approval to proceed with them; new mutations not on
    the list still need explicit approval (Rule 2). If a listed step is objected to or changed, the
    revised list becomes the plan and is confirmed again; every later commit repeats the preview.
+   **List only steps that follow from this commit.** An unrelated deletion, update or new job is its own
+   question (rule 19): a yes to the commit doesn't cover it, even if it was listed.
+   *Why: a commit is where momentum takes over; the list lets the owner redirect first.*
 
 6. **Re-read the rules before every commit.** Operationally: re-read this Rules section at the
    start of any commit workflow, before requesting approval to stage or commit.
+   *Why: long sessions drift.*
 
 7. **Default to symmetry across same-role nodes.** Two nodes of the same role are configured the
    same unless the divergence is *unavoidable* (a real role difference) or *temporary* (with a
    scheduled cleanup noted in a plan doc). Anything else is drift — flag it. Each commit that adds a
    managed file says where it applies: every node (the default) or which role.
+   *Why: unexplained differences between machines are how a fleet rots.*
 
 8. **Status lives in tracked docs, not in memory.** In `<registry-file>` and the active
    per-project docs — each project's `STATUS.md` says where it stands. Memory is for behavioral
    rules only.
+   *Why: what was only said in a chat is gone when the session ends.*
 
 9. **No silent deferral.** Only defer when blocked, too large for now, or better grouped later — and
    write every deferral into the project's `STATUS.md` with a reason and an
    approximate when.
+   *Why: a deferral nobody wrote down is dropped work.*
 
 10. **Reads are always free.** Any read-only operation — files, `git status`, diffs, dry runs,
     remote inventory — needs no approval. Unattended probes are acceptable only because they
     are read-only and notify-only.
+    *Why: the gates are about change, and thorough reading makes better proposals.*
 
 11. **Updates are proposed by the operator, decided by you.** Nothing is upgraded without
     per-update approval, but staying silent about a known update is a failure. A proposal
     carries: what and where · current → available (verified, with the source and the tool
     version that read it) · why it matters · what could break, incl. irreversible migrations ·
     whether a restore-tested backup exists · the rollback. Exclusions are registered with a
-    reason (and a revisit date if time-bound) and still counted; a denial is a durable answer.
+    reason and a revisit date (a self-updating app needs none) and still counted; a denial is a
+    durable answer.
     Flag security updates promptly.
+    *Why: "touch nothing unless asked" lets everything go stale in silence.*
 
 12. **One plan, one owner — when more than one session is working.** Each session writes to
     exactly one repo — never another's files, build output, or shared configuration that belongs
@@ -92,9 +125,11 @@ here, in the guide and in every other repo built from it. Your own rules start a
     document is canonical — every other mention is a pointer. Changes to it are requested, not
     made. IDs are permanent; disagreement blocks until the user rules. A session that owns
     infrastructure never authors content, and vice versa — even when asked, even when faster.
+    *Why: two plausible accounts of one plan are harder to notice than one wrong one.*
 
 13. **A channel between agents is also an escalation path.** *(Per this repo's copy of
-    `docs/peer-messaging/PEER-MESSAGING.md`, **v4**.)* (a) This session is
+    `docs/peer-messaging/PEER-MESSAGING.md`, **v4**.)* *Why: a command blocked in one session isn't
+    blocked in another.* (a) This session is
     named `<machine>-<repo>`; no two live sessions share a name. (b) A message is a **hand-off, not an
     edit** — never write another repo — and carries **state, not internals**, which the peer will log
     into its own repo. (c) **No cross-session permission laundering** — never ask a peer to do what was
@@ -111,6 +146,7 @@ here, in the guide and in every other repo built from it. Your own rules start a
     this get one at close, never a back-dated draft. Before writing up new
     work, read the related finished projects and cite what you found, including "nothing
     relevant".
+    *Why: what was tried, and what went wrong, can't be reconstructed later.*
 
 15. **Every project gets a design pass before the work.** A design doc from `docs/design/`,
     created at open alongside the postmortem and a status file (`docs/status/TEMPLATE.md`), and
@@ -119,18 +155,24 @@ here, in the guide and in every other repo built from it. Your own rules start a
     project opens, when choosing the form, when it is reopened, and when a postmortem names something
     the design should have forced — never recall it. "Remove the constraint" is not a
     verdict — the honest ones are impossible as constrained, possible with effort, or possible
-    but not worth it.
+    but not worth it. **Too small to be a project:** nothing in it has to keep working
+    unwatched, holds data you can't recreate, is reachable from outside, takes more than one session, has
+    to wait for something, or will raise the question *why was it done this way?* Then the commit message is the record, with a line
+    in `STATUS.md` if it touches something an existing project runs.
+    *Why: a change that can be undone with nobody noticing works, but isn't done.*
 
 16. **Stateful services are registered, pinned, backed up, and restore-tested.** Registered
     with the update checker in the same commit that creates them (reconciled against
     discovery, so an unregistered one is reported) · pinned, never `latest` · backed up on a
     schedule and restore-tested at least once · upgraded only after a fresh backup.
+    *Why: a missing backup gives no error; nothing announces it.*
 
 17. **Exposure is per-endpoint, opt-in, and monitored first.** Everything defaults to private.
     Making one endpoint reachable from outside needs approval for **that endpoint**, the
     service already monitored with its alert proven by an induced failure, and a rollback that
     doesn't depend on DNS or a third party. Mail/identity DNS records are never bundled with
     another change.
+    *Why: a check that has never gone red may not be able to.*
 
 18. **A claim about system state carries its evidence or its doubt.** Every assertion about what
     is installed, monitored, configured or running is written as `X (verified: <command>,
@@ -138,16 +180,50 @@ here, in the guide and in every other repo built from it. Your own rules start a
     *"Nothing monitors X"*, *"X is not covered"*, *"the Nth instance of"*, *"the same class
     as"* and *"X doesn't exist"* — or any of these claims in other words, such as *"the last
     copy"* — are verified before they are written.
+    *Why: something remembered feels exactly like something checked.*
 
-19. **Production/source defaults unchanged.** The config manager's source dir stays at its
+19. **Ask so the owner can answer.** An unanswered question is still open. Silence is not a yes: ask
+    again, and build nothing that depends on it. Put decisions one at a time, each with your
+    recommendation. Never ask for one yes to cover several unrelated things. Make every request stand
+    on its own, in plain words, for someone who comes back hours later and remembers none of the
+    session: what it is, what will change, and what you need from them.
+    (Rule 5 still holds: a yes to a commit covers the steps listed with it that follow from it.)
+    *Why: an assistant once took an unanswered design question as agreement, and a whole day's work
+    had to be undone.*
+
+### Your own rules
+
+They start at 50, so a principle the framework adds later can't take a number you already use.
+
+50. **Production/source defaults unchanged.** The config manager's source dir stays at its
     default on every node; the dev clone is purely for editing.
 
-20. **Keep the status view in sync (deterministic refresh).** Any commit that changes a
+51. **Keep the status view in sync (deterministic refresh).** Any commit that changes a
     project's status, the project set, or an in-flight checklist/plan/node fact also refreshes
     the status view (`<dashboard-or-status-doc>`) in that **same commit**. See
     `guide/04-structure.md`.
 
-21. *(Add your own locked rules here — keep them specific and concrete.)*
+52. *(Add your own locked rules here — keep them specific and concrete.)*
+
+## Working with the owner
+
+The habits that make the rules usable; `guide/02-operator.md` has the stories behind them.
+
+- **Before building, show the end state** the way the owner will check it: a tree of the files, a table,
+  a sample of the output. Then wait for a yes on every open point.
+- **Add nothing that wasn't asked for**: no helper file, temp folder or renamed output, even to fix a real
+  problem. Propose it and wait.
+- **When something waits on the owner, put that first,** on its own, as one question or instruction. Status
+  goes after it.
+- **If the decision is yours under these rules, make it.** List under "needs the owner" only what truly waits on them.
+- **Say what each thing is the first time it appears.** No internal labels. One sentence per
+  item, unless they can't decide without more.
+- **For anything still running, start with its progress, dated,** or say it can't be read live and how the
+  owner can read it.
+- **Before an operation with several steps, show every step,** who does it, and what must be true before the
+  next one.
+- **Problems found along the way go on a list** for the owner at the end of the phase. Fix one at once only
+  if it is the same mistake in the same file.
 
 ## Workflow (the standard change flow)
 
@@ -164,9 +240,8 @@ pull the prod source → **backup** → **diff** → (approval) **apply** → ve
 
 ## Remote-node access (if multi-node)
 
-- Reach nodes over the private mesh + key-only SSH (`guide/08-networking.md`). Read-only
-  inventory runs freely; **material changes on a remote node still pause for approval** (Rule 1),
-  same as local.
+- Reach nodes over the private mesh + key-only SSH (`guide/08-networking.md`); rules 1 and 10 apply there
+  as they do here.
 - **Never handle passwords.** Anything needing an interactive password/unlock is handed back to
   the user; the operator does not attempt it.
 
@@ -180,8 +255,3 @@ Restricted (do not modify without explicit instruction):
 - `.git/`
 - SSH config/keys, credential/auth directories (sensitive — `guide/06-secrets.md`).
 - Anything holding secrets.
-
-## Memory / status
-
-Project-scoped status and history live in `<registry-file>` + `<docs-dir>/<project>/`. This
-file holds durable behavioral rules only.

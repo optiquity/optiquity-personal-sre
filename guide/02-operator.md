@@ -110,6 +110,9 @@ and each batch also fixed the defects it happened to find. Every one was disclos
 growing, until the owner asked whether it was simply growing at random, with no design and no plan
 behind it. Partly, it was. The list-and-decide rule ended it.
 
+A new repo's operator doesn't have this chapter, so the starter rules file carries its habits: principle 19 and
+the section *Working with the owner* ([`skeleton/CLAUDE.md.template`](../skeleton/CLAUDE.md.template)).
+
 ## Reads are free; changes are gated
 
 The single most important property of working this way: **the friction is asymmetric, on

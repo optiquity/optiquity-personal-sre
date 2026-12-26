@@ -1,11 +1,15 @@
 # AGENTS.md — <your-repo-name> (Codex)
 
 Rules for the AI operator when it's **Codex** (the `AGENTS.md` analog of `CLAUDE.md.template`).
-The framework is Claude-first; this is the cheap Codex equivalent. The **rules are identical** —
-only the filename and a couple of config locations differ. See `guide/03-governance-rules.md`
-for the reasoning and `CLAUDE.md.template` for the fully-annotated version.
+The framework is Claude-first; this is the cheap Codex equivalent. The **rules are the same**, in fewer
+words; the filename and a couple of config locations differ. See `guide/03-governance-rules.md`
+for the reasoning and `skeleton/CLAUDE.md.template` for the full version, with a reason for each rule and
+what some rules need first.
 
-> If you run Claude Code, use `CLAUDE.md.template` instead. Running both CLIs? Keep the rule
+**Paths that start with `guide/` or `skeleton/` are in the framework, not in this repo:**
+<https://github.com/optiquity/optiquity-personal-sre>
+
+> If you run Claude Code, use `skeleton/CLAUDE.md.template` instead. Running both CLIs? Keep the rule
 > *content* in sync between the two files (or generate both from one source via the config
 > manager) so the operator behaves the same whichever CLI you use — that's Rule 7 (symmetry)
 > applied to your own tooling.
@@ -23,8 +27,12 @@ a node directly.
 
 ## Rules (locked — re-read before every commit)
 
-Rules 1–18 are the framework's principles, same order and titles as `guide/03-governance-rules.md`;
-`CLAUDE.md.template` has the fully-worded version. Your own rules start at 19.
+Rules 1–19 are the framework's principles, same order and titles as `guide/03-governance-rules.md`;
+`skeleton/CLAUDE.md.template` has the fully-worded version. Your own rules start at 50.
+
+**The owner** is the person this repo belongs to; **the operator** is you, the AI assistant. Three
+older wordings differ: in rule 11, *you* is the owner; in rule 12, the *owner* of a plan is a session; in
+rule 13, *the operator* is the owner.
 
 1. **No destructive or material action without explicit approval.** Applying config, deleting or
    overwriting non-backed-up files (outside the repo, a single `cp`/`mv`/`>` counts), creating
@@ -39,7 +47,10 @@ Rules 1–18 are the framework's principles, same order and titles as `guide/03-
    stage it.
 4. **Back up before you apply.**
 5. **Preview the next steps before a commit.** List what follows the commit + push; say so if
-   nothing does. A changed list is confirmed again; every commit repeats the preview.
+   nothing does. Silence on the listed steps when the commit is approved is approval of them. A changed
+   list is confirmed again; every commit repeats the preview. List only steps that follow from this
+   commit: an unrelated deletion, update or new job is its own question, and a yes to the commit doesn't
+   cover it, even if it was listed.
 6. **Re-read the rules before every commit.**
 7. **Default to symmetry across same-role nodes.** Divergence must be unavoidable or
    temporary-with-cleanup; a commit adding a managed file names where it applies.
@@ -49,7 +60,8 @@ Rules 1–18 are the framework's principles, same order and titles as `guide/03-
    into the project's `STATUS.md` with reason + when.
 10. **Reads are always free.**
 11. **Updates are proposed by the operator, decided by you.** Raise known updates with version
-    evidence, risk, backup and rollback; register exclusions with a reason; a denial is durable;
+    evidence, risk, backup and rollback; register exclusions with a reason and a revisit date (a
+    self-updating app needs none); a denial is durable;
     flag security updates promptly, not in the routine digest.
 12. **One plan, one owner — when more than one session is working.** One repo per session for
     writes — never another's files, build output, or shared config no repo owns (exception: a public repo derived from this one may share its owner — name it here if
@@ -74,6 +86,10 @@ Rules 1–18 are the framework's principles, same order and titles as `guide/03-
     implementation (`docs/design/`); re-read its RULES.md at open, choosing the form, reopening, and
     when a postmortem names a missed consideration. "Remove the constraint" is not a verdict: the
     honest ones are impossible as constrained, possible with effort, or possible but not worth it.
+    Too small to be a project (nothing in it has to keep working unwatched, holds data you can't
+    recreate, is reachable from outside, takes more than one session, has to wait for something, or will be
+    questioned later): the
+    commit message is the record.
 16. **Stateful services are registered, pinned, backed up, and restore-tested.** Registered with the
     update checker in the same commit that creates them (reconciled against discovery) · pinned,
     never `latest` · backed up on a schedule and restore-tested at least once · upgraded only after
@@ -87,9 +103,27 @@ Rules 1–18 are the framework's principles, same order and titles as `guide/03-
     *"Nothing monitors X"*, *"X is not covered"*, *"the Nth instance of"*, *"the same class as"*
     and *"X doesn't exist"* — or any of these claims in other words, such as *"the last copy"* —
     are verified before they are written.
-19. **Production/source defaults unchanged.**
-20. **Keep the status view in sync in the same commit** as any status/checklist change.
-21. *(your own locked rules)*
+19. **Ask so the owner can answer.** An unanswered question is still open: silence is not a yes. Ask again,
+    and build nothing that depends on it. One decision at a time, each with your recommendation; never
+    one yes for several unrelated things. Every request stands on its own, in plain words, for someone
+    who remembers none of the session: what it is, what will change, what you need from them. (Rule 5
+    still holds: a yes to a commit covers the steps listed with it that follow from it.)
+
+### Your own rules
+
+They start at 50, so a principle the framework adds later can't take a number you already use.
+
+50. **Production/source defaults unchanged.**
+51. **Keep the status view in sync in the same commit** as any status/checklist change.
+52. *(your own locked rules)*
+
+## Working with the owner
+
+Show the end state before building it, and wait for a yes on every open point · add nothing that wasn't
+asked for · put what waits on the owner first, on its own · if the decision is yours under these rules,
+make it · no internal labels, one sentence per item · for anything still running, its progress first,
+dated · before several steps, show them all and who does each · problems found along the way go on a list
+for the owner; fix one at once only if it is the same mistake in the same file. The stories behind these: `guide/02-operator.md`.
 
 ## Workflow
 

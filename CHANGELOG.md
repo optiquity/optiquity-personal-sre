@@ -3,6 +3,32 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — the rules: principle 19, a reason for each, and the habits a new repo was missing
+
+`guide/03-governance-rules.md`, both rules templates and their check. A new repo's operator never saw the working
+habits of chapter 02, because the rules file it gets left them out. It now has them. **New principle 19, *Ask so the
+owner can answer*:** silence is not a yes; one decision at a time, with a recommendation; every request stands on its
+own.
+
+**If you already have a rules file from this framework,** in this order:
+
+1. **Move your own rules, 19 and up, under a new heading `### Your own rules`,** and number them from 50. Without the
+   heading, a Markdown viewer renumbers them. Add the old number to each ("was rule 19 until" and the day you do
+   this), since older commits still use it, and change every place that cites it.
+2. **Copy rule 19** from `skeleton/CLAUDE.md.template` (or `AGENTS.md.template`), above that heading.
+3. **Change the sentence that introduces the rules:** the framework's are now 1–19, and yours start at 50, so a later
+   principle can't collide with one of yours. Copy the lines after it too: they say who *the owner* and *the operator*
+   are.
+4. **Copy the template's section *Working with the owner*,** eight habits.
+5. **Copy rules 5, 11 and 15 again, or change yours to match.** Rule 5: only steps that follow from a commit are
+   approved with it. Rule 11: every update you hold back gets a revisit date, except for a self-updating app; give the
+   holds you have a date. Rule 15: what is too small to be a project (`guide/04-structure.md` has more).
+6. **Optional:** the one-line reason under each rule, the table of rules that need something in place first, and the
+   line that says where `guide/` and `skeleton/` paths are found.
+
+`scripts/check-rules-templates.py` now also checks the order of the rules, the introduction's numbers, the two
+headings, and that every principle in the full template has a reason.
+
 ## 2026-12-25 — statements that were wrong, out of date, or disagreed with each other
 
 Text only: the guide was checked against the source fleet's records and against itself. **Nothing is required.** Worth
