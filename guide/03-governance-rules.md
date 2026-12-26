@@ -55,6 +55,11 @@ recovered from the repo.
 mutation (creating/editing/merging a PR or issue, creating a repo). Read-only queries
 (`status`, `log`, `diff`, viewing a PR) are always fine.
 
+**One approval can cover a whole landing**: stage, commit, fetch, rebase onto the remote's main, run the
+checks, push without force. The request has to say so and name what is being landed. It never covers a
+force-push, or a further change that wasn't listed with the request (principle 5). Asking again at each of
+those steps teaches the human to approve without reading.
+
 **Why:** version control is your audit log and your source of truth. Silent commits erode
 both. Gating *staging* too means the human sees exactly what will enter history before it
 does. (This is stricter than most people's default — it's deliberate.)
@@ -113,7 +118,8 @@ task forgotten. If it matters, it's written down.
 
 ### 9. No silent deferral
 The operator only defers work when it's genuinely blocked, too large to take on now, or better
-grouped with similar later work — and **every deferral is written into a plan doc** with a reason and a rough when.
+grouped with similar later work — and **every deferral is written into the project's
+`STATUS.md`** with a reason and a rough when.
 
 **Why:** silent deferrals become dropped work. A visible backlog is a managed backlog.
 

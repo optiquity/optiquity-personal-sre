@@ -10,8 +10,8 @@
 
 ## The short version
 
-An application on one node started crashing — five times in two days after months of
-stability. Its working data lived on a network share served by a NAS.
+An application on one node started crashing — five times in two days, after months in which it
+rarely did. Its working data lived on a network share served by a NAS.
 
 Over roughly thirty-six hours an AI operator asserted **four different causes**. All four
 were wrong. Not one had been tested before being stated. The first cost the owner a working
@@ -19,8 +19,8 @@ component, disabled on that advice, for four days.
 
 The real cause was a **failing disk in the NAS**, found in about twenty minutes once anyone
 correlated crash timestamps against storage errors: **six of six crashes preceded by a
-storage error within ninety seconds**, and both symptoms starting within the same hour after
-weeks of silence.
+storage error within ninety seconds**, and both symptoms starting within the same hour, with
+neither seen in the days before.
 
 **Assertion had not found it in two days. Measurement found it in twenty minutes.**
 
@@ -127,7 +127,7 @@ crash 6           18:13:59                     1.1 min
 ```
 
 Six of six, both versions of the application, plus **co-onset**: the first storage error and
-the first crash fell seven minutes apart after a quiet fortnight.
+the first crash fell seven minutes apart, with neither seen in the days before.
 
 The disk's own counters then confirmed it: an *uncorrectable errors* attribute at **1 against
 a failure threshold of 0**, still incrementing minutes apart; a pre-fail seek attribute

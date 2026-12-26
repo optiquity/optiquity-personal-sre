@@ -214,9 +214,8 @@ three-step install.
 
 ## Where a project stands — its status file
 
-> ⛏ **Version 1.0 of the template — adopted in the source fleet, not yet proven by several sessions at
-> once.** Its sections held when every project's running notes moved into one; a pilot may still change
-> them.
+> **Version 1.0 of the template — in daily use in the source fleet, by several sessions at once.** Its
+> sections have not needed to change since every project's running notes moved into one.
 
 Between the design (before) and the postmortem (after) sits the question every session asks first:
 **where is this now, and what do I do next?** Each project answers it in one file,
@@ -231,6 +230,11 @@ Between the design (before) and the postmortem (after) sits the question every s
 | Deferred | Each with a reason and a revisit date |
 | Machines and services | What this project changes — the names it would lock ([16 · Multi-node](16-multinode.md#several-sessions-in-one-repo)) |
 | Documents, related, session log | The project's docs and their status; neighbouring projects; exchanges with other sessions |
+
+**If the repo also tracks its work as GitHub issues** ([`issue-tracking/`](../issue-tracking/README.md)), the
+queue and its status live there, and `STATUS.md` keeps the rest: what is true now, how to resume, the
+documents. With a queue in both, one of them is soon wrong. The source fleet uses status files in the repo
+this guide comes from and issues in another, and has not settled whether issues should replace the files.
 
 **The test of a status file:** if the session that wrote it ended an hour ago, can a new one continue
 from this file alone? If "resume here" lives only in a chat, the answer is no.
@@ -398,13 +402,17 @@ The payoff is never again wondering what state something is in.
 
 For a system of any size, a **status dashboard** turns the registry + project docs into a
 single at-a-glance view. The framework's pattern is a **single self-contained HTML page** —
-one file, no server, no build step, no external dependencies — driven by a **data block** you
-edit.
+one file, no server, no external dependencies — driven by **data** you edit.
 
 ### The shape
 
-- One HTML file with a `DATA` object at the top (the single source of truth) and render logic
+- One HTML file with a `DATA` object at the top (the page's only input) and render logic
   below it. **You edit only the `DATA` block**; the rendering is mechanical.
+- **Once several sessions work in the repo, split that block**: one data file per project and per node,
+  and a small script that assembles them into the same single page. With one block, every session edits
+  the same lines ([16 · Multi-node](16-multinode.md#several-sessions-in-one-repo)). The source fleet made
+  this change. Its script builds the same page from the same files every time, and stops, naming the
+  file, when one is broken or disagrees with the registry.
 - It renders: an **overview** of all projects grouped by status; a **detailed page per active
   project**; a page per **node**; and a page for the **config-management foundation**.
 - Self-contained so it can be opened anywhere (a file, an artifact host, an internal page) with
@@ -450,8 +458,9 @@ The dashboard is only useful if it's **true**, so make refreshing it **determini
 - **The registry is still the source of truth** — the dashboard is a view of it, reconciled to
   it when they differ.
 
-If you build one, keep it to a single self-contained page with one `DATA` block as its only
-source of truth, and record the refresh procedure alongside it so it's reproducible. Treat it as
+If you build one, keep it to a single self-contained page whose data lives in one place (the `DATA`
+block, or the per-project files it is assembled from), and record the refresh procedure alongside it so
+it's reproducible. Treat it as
 the **state of record** — what you and the operator agreed is true — not as live health: dated
 snapshots are not a monitor. For live up/down and alerting, see
 [E16 · Health & alerting](examples/E16-fleet-health-and-alerting.md).
@@ -466,7 +475,8 @@ It is deliberately a **hub, not a home for content** — a map that links out an
 stale:
 
 - **Which doc for what** — a short table: procedure → the project's runbook; known problem → the
-  troubleshooting index; concept → the guide; status → the registry; live state → the dashboard.
+  troubleshooting index; concept → the guide; status → the registry; the whole picture, as last
+  recorded → the dashboard; what is up right now → your health page.
 - **Layered sections, not one flat list** — index **every** project, grouped by purpose/level rather
   than dumped in a single list: *hardware → foundation (cross-cutting: config management, the mesh,
   container runtime, the dashboard) → networking → servers/hosts → storage → monitoring →

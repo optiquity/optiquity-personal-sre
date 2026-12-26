@@ -95,7 +95,7 @@ operator on the `workstation`, occasionally reaching other nodes, is plenty.
 ## Several sessions in one repo
 
 > **In use; the formal pilot not yet run.** In the source fleet, several sessions have worked side by side in one repo for several weeks, up to
-> five at once, each taking a lock before it changes a machine. The planned pilot, which records every overlap over a few
+> seven at once, each taking a lock before it changes a machine. The planned pilot, which records every overlap over a few
 > days, has not been run as such, so treat this as working practice rather than a proven design.
 > What use has shown so far is [below](#what-use-has-shown). The setup steps, written for your AI session to
 > follow with you, are in [`skeleton/sessions/`](../skeleton/sessions/README.md).

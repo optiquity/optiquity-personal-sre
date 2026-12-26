@@ -172,7 +172,7 @@ Claude Code asks on exit, and come back as in B. They are not on the remote unti
 lands, so your monitoring lists the working copy if it sits untouched for a week.
 
 **Example (an illustration):** you start the session and type *"You are the session for a new project,
-`garden-sensors`: I want soil-moisture readings from three sensors in the garden on the dashboard, with an
+`garden-sensors`: I want soil-moisture readings from three sensors in the garden on a graph on my phone, with an
 alert if a bed dries out. Open it by our rules."* It reads the rules, finds that your monitoring and
 automation projects bear on it, drafts a short design with the options it weighed, and asks you how the
 sensors connect and how fast an alert must arrive. You answer and agree the design. It asks to land the

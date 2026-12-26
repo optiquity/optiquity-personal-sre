@@ -160,8 +160,8 @@ exposure creep in.
   update cadence — into **your** repo, then fill in your real tools and hosts. Never copy an
   example's placeholders as if they were config.
 - **Track each as a project.** The point of every example is that the work becomes a row in your
-  registry with a plan doc ([04 · Structure](04-structure.md)) — install *and* the ongoing
-  maintenance, both visible.
+  registry with its own design, status file and postmortem ([04 · Structure](04-structure.md)) — install
+  *and* the ongoing maintenance, both visible.
 - **Respect the gates.** Anything material in an example (a service bootstrap, an apply, a push)
   stops for your approval in real use, exactly as [03 · Governance](03-governance-rules.md)
   requires.

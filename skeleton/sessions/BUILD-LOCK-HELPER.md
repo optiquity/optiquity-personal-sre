@@ -1,7 +1,7 @@
 # Build the lock helper
 
-> ⛏ **Designed, not yet proven in use.** No reference code is published yet; your session builds the
-> helper from this description and its tests. When a proven version exists, it will appear beside this
+> ⛏ **In daily use in the source fleet; its code is not published yet.** Your session builds the
+> helper from this description and its tests. When the code is published, it will appear beside this
 > file. Part of the setup in [`README.md`](README.md) (Part 1, step 6).
 
 The helper is a small command your sessions call to take, release, list and check locks. **It is the

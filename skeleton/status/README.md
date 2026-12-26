@@ -1,8 +1,8 @@
 # status — where each project stands
 
-> ⛏ **Version 1.0 — adopted in the source fleet, not yet proven by several sessions at once.** Its
-> sections held when every project's running notes moved into one; the pilot of several sessions may
-> still change them. Your copy carries the version it came from, so a later change is easy to spot.
+> **Version 1.0 — in daily use in the source fleet, by several sessions at once.** Its sections have not
+> needed to change since every project's running notes moved into one. Your copy carries the version it
+> came from, so a later change is easy to spot.
 
 One file per project, created **when the project opens** — the same moment as its design doc
 ([`../design/`](../design/README.md)) and its postmortem draft ([`../postmortems/`](../postmortems/README.md)).

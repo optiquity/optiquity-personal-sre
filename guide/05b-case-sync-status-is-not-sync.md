@@ -86,8 +86,8 @@ state-based check and completely different in this one.
 [FAIL] sync: server: last successful fetch 9.0 h ago (limit 3 h)
 ```
 
-**Thresholds by role, not one global number.** The always-on server runs its agent every 30
-minutes, so three hours is six consecutive missed runs and unambiguous. The laptop sleeps and
+**Thresholds by role, not one global number.** The always-on server ran its agent every 30
+minutes at the time, so three hours was six consecutive missed runs and unambiguous. The laptop sleeps and
 travels, so a long quiet period is a nap; it gets a full day before the same silence is treated as
 a fault. ⚠ **An unreachable machine is UNKNOWN, never a failure** — a closed laptop is not an
 outage, and a monitor that cries wolf at one teaches you to ignore it at the other.

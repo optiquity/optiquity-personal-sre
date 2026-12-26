@@ -33,7 +33,8 @@ Rules 1–18 are the framework's principles, same order and titles as `guide/03-
    state-changing commands and multi-path scripts; the config manager's per-node settings file
    (untracked). New files, `/tmp` scratch and backups are free.
 2. **No version-control state changes without explicit approval.** Every time — `git add`
-   included, plus commit/push/reset/rebase and any host mutation (PR/issue/repo).
+   included, plus commit/push/reset/rebase and any host mutation (PR/issue/repo). One approval may
+   cover a whole landing (stage to push, without force) when the request says so and names the change.
 3. **Secrets never enter version control.** Enforced by the ignore files; when in doubt, don't
    stage it.
 4. **Back up before you apply.**
@@ -45,7 +46,7 @@ Rules 1–18 are the framework's principles, same order and titles as `guide/03-
 8. **Status lives in tracked docs, not in memory.** `<registry-file>` + project docs (each
    project's `STATUS.md` says where it stands).
 9. **No silent deferral.** Defer only when blocked, too large for now, or better grouped; write it
-   into a plan doc with reason + when.
+   into the project's `STATUS.md` with reason + when.
 10. **Reads are always free.**
 11. **Updates are proposed by the operator, decided by you.** Raise known updates with version
     evidence, risk, backup and rollback; register exclusions with a reason; a denial is durable;

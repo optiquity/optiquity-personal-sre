@@ -88,13 +88,14 @@ correct branch — its own failure branch, which filed each item in a `failed/` 
 designed. Detection was never broken. **The runner's status means "the workflow ran", never "the
 work succeeded"**, and nothing watched the directory where the failures piled up.
 
-Two things made it invisible for weeks rather than minutes:
+It had gone on for at least 19 hours; older run records had already been deleted. Two things kept it
+invisible that long:
 
 - **The tool failed soft.** The encoder printed "preset import failed", *continued anyway*, then
   exited non-zero for what looked like an unrelated reason. A tool that degrades instead of stopping
   converts a small mistake into an undiagnosable one.
 - **The reason was only ever in memory.** The error existed solely in the execution record, which
-  the platform prunes after about a day. By the time anyone looked, the evidence had aged out.
+  the platform prunes after about a day. By the time anyone looked, the first failures had aged out.
   **Write the failure reason to disk** — next to the artifact that failed — or you will be
   diagnosing from absence.
 

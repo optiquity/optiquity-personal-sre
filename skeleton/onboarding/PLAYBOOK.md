@@ -11,7 +11,8 @@ owns the content, so nothing here goes stale.
 > the **troubleshooting index**, and **external references**. Resist pasting procedures here — link out.
 
 The registry says *what state a thing is in*; this playbook says *how to do or fix it*; a dashboard
-*shows it now*; the guide says *why*. Keep them distinct.
+*shows it all on one page, as last recorded*; a health page *shows what is up right now*; the guide says
+*why*. Keep them distinct.
 
 ## Which doc for what
 
@@ -21,7 +22,8 @@ The registry says *what state a thing is in*; this playbook says *how to do or f
 | **Fix a known problem** | the **Troubleshooting index** below |
 | **Look up an external tool** | **External references** below |
 | Know a project's **status** | your **registry** (`PROJECTS.md`) for the status word; the project's `docs/<project>/STATUS.md` for where it stands |
-| See **live state** | your **dashboard**, if you built one |
+| See the **whole picture**, as last recorded | your **dashboard**, if you built one |
+| See what is **up right now** | your **health page**, if you run health checks |
 | Understand a **concept** | the framework **guide** |
 | Know the **behavioral rules** | your operator-rules doc (`CLAUDE.md` / `AGENTS.md`) |
 
@@ -47,7 +49,7 @@ the "where does X live" view that the layer sections don't give you.
 Shared storage, mounts, and media stores.
 
 ## 6 · Monitoring & observability
-Metrics/health emitters and where they're graphed; your status dashboard as the at-a-glance view.
+Metrics/health emitters and where they're graphed; your health page.
 
 ## 7 · Applications & application support
 The actual services, grouped (media, automation, self-host platform, AI, secrets, tooling). Each links

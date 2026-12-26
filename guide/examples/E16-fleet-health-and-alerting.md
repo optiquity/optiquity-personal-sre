@@ -294,7 +294,8 @@ Deploy Gatus on the gateway per [`skeleton/monitoring/README.md`](../../skeleton
 ## What you end up with
 
 - A health page that goes **red and emails you** the moment an app stops answering correctly.
-- A **weekly digest** of exactly what's behind on each node, with nothing changed behind your back.
+- A **weekly digest** of what's behind on each node, naming what it could not check, with nothing changed
+  behind your back.
 - One credential, kept out of git, that makes both speak up — even when the stack is down.
 
 ## Adapt it
@@ -309,7 +310,7 @@ Deploy Gatus on the gateway per [`skeleton/monitoring/README.md`](../../skeleton
   (push, chat webhook). Keep it **out-of-band** from the stack it watches.
 - **Nervous about noise?** Start with `Alert` only: health checks and nothing else. Add the
   weekly digest once you trust it, and keep state-dedup on so recoveries don't double-notify.
-- **Track it as a project.** Give it a registry row and a plan doc like any other work
+- **Track it as a project.** Give it a registry row, a design and a status file like any other work
   ([04 · Structure](../04-structure.md)) — including which checks you deliberately *don't* alert
   on, which is the kind of decision that's invisible six months later.
 

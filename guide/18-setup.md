@@ -50,9 +50,9 @@ The most hands-on-but-transparent path: you place every file yourself.
 2. Copy in the skeleton files you want: the rules template (`skeleton/CLAUDE.md.template` or
    `AGENTS.md.template`), `gitignore.template` as `.gitignore` **before your first commit**, a file named
    `.chezmoiroot` holding the one word `home`, `chezmoiignore.template` as `home/.chezmoiignore`, a
-   permission preset (`skeleton/settings/`), the installer template, and the design + postmortem practice (`skeleton/design/`,
-   `skeleton/postmortems/`). **Fill every `<placeholder>` yourself** — roles and placeholders,
-   never real machine names in anything you might publish.
+   permission preset (`skeleton/settings/`), the installer template, and the design, postmortem and status practice
+   (`skeleton/design/`, `skeleton/postmortems/`, `skeleton/status/`). **Fill every `<placeholder>`
+   yourself** — roles and placeholders, never real machine names in anything you might publish.
 3. Commit and push, then `chezmoi init <your repo's address>` makes it the source, then put this node's role and non-secret data in
    chezmoi's **local, untracked** config: `skeleton/chezmoi.toml.example` shows the keys. The
    framework ships no `.chezmoi.toml.tmpl`, so `init` does not prompt. The example's last section
@@ -74,8 +74,8 @@ your AI CLI (Tier 3) to finish. It does, in order:
    prompt. Otherwise it prints the manual steps. **Already cloned one?** Run it with
    `--no-create-repo --dir <your-clone>`, and it uses the clone as-is.
 4. **Seeds the repo, uncommitted.** It writes a `.gitignore` that keeps secrets out of the first
-   commit, a rules file, `PROJECTS.md`, `PLAYBOOK.md`, the design + postmortem practice, the
-   onboarding project's own design doc and postmortem draft, peer messaging, a `home/` folder that is
+   commit, a rules file, `PROJECTS.md`, `PLAYBOOK.md`, the design, postmortem and status practice, the
+   onboarding project's own design doc, postmortem draft and status file, peer messaging, a `home/` folder that is
    all chezmoi reads ([04 · Structure](04-structure.md#where-files-live--mechanism-not-topic)), and a
    "resume here" plan. It **never overwrites a file that already exists**; it lists what it kept, and
    warns if your own `.gitignore` would let a common secret file through.
@@ -115,7 +115,8 @@ them (bootstrap the prereqs with Tier 2, finish with the operator via Tier 3).
 Recommended next steps, in rough order:
 
 1. **Track your first real project** ([04 · Structure](04-structure.md)) — pick something you're
-   actually doing; put it in the registry with a plan doc. This exercises the whole loop.
+   actually doing; give it a registry row, a design, a status file and a postmortem draft. This exercises
+   the whole loop.
 2. **Tune your rules** ([03](03-governance-rules.md)) — adjust the template `CLAUDE.md` to your
    risk tolerance now that you've felt the defaults.
 3. **Stand up the dashboard** ([04](04-structure.md)) — once you have a few projects, the

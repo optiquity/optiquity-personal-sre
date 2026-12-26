@@ -104,7 +104,8 @@ start**; the model scales to many nodes without changing shape.
 ## Design and postmortem — a loop, not two documents
 
 Most frameworks stop at "write things down." This one asks for two specific documents at two
-specific moments, and the value is in how they feed each other.
+specific moments, and the value is in how they feed each other. (A third, the project's status file,
+says where it stands in between: [04 · Structure](guide/04-structure.md#where-a-project-stands--its-status-file).)
 
 **A design pass happens *before* the work** — and it is not a plan of steps. It records **what
 this must survive**: what could silently undo it, how you would know if it stopped working, and
@@ -192,8 +193,9 @@ principle 13 in [03 · Governance](guide/03-governance-rules.md) · [16 · Multi
 ## The dashboard (optional)
 
 For a system of any size, an optional **status dashboard** turns your project registry + node
-state into a single at-a-glance view — a self-contained HTML page (no server, no build step)
-driven by a data block you edit. It renders all your projects grouped by status, a detailed page
+state into a single at-a-glance view — a self-contained HTML page (no server) driven by data you
+edit: one block in the page, or, once several sessions work in the repo, one file per project that a
+small script assembles into it. It renders all your projects grouped by status, a detailed page
 per active project, and a page per node. It's opt-in — skip it until you have enough going on to
 want the overview. See `guide/04-structure.md` → "The dashboard" for the pattern. There is no
 starter file in `skeleton/` yet; the chapter describes what to build.
@@ -221,7 +223,7 @@ Start with your platform's **spoke** for install specifics: `platforms/macos.md`
 reference) · a config manager (chezmoi) · a secret store (OS keychain / vault).
 **Recommended:** **Node.js + npm/npx** (most MCP servers launch via `npx`; the reference CLI
 installs natively and does not need it) · **GitHub CLI (`gh`) + GitHub auth** (lets setup create your repo + lets the
-operator manage repos/PRs — *more token scope = more the operator can automate without asking*,
+operator manage repos/PRs — *more token scope = more the operator can do once you approve*,
 see `guide/10-permissions.md`) · a **backup target** (governance Rule 4 requires backups) · `jq` ·
 **Python 3** (standard library only — the monitoring starter tools are Python; the website deploy
 script is bash).
@@ -253,7 +255,7 @@ skeleton/       # generic starter files you copy + fill (all placeholders, no se
   repo-index/ (make a repo legible to the operator) ·
   design/ (long + short templates, rules — what a project must survive, settled BEFORE the work) ·
   postmortems/ (template + rules — created when a project OPENS, not at close; feeds the design template) ·
-  status/ (one STATUS.md per project — created at open beside the design and postmortem; v0.1) ·
+  status/ (one STATUS.md per project — created at open beside the design and postmortem; version 1.0) ·
   sessions/ (several sessions in one repo — a setup guide for your AI session; in use, not yet formally piloted) ·
   peer-messaging/ (the standard + a quick start for a joining session) · websites/ (multi-site deploy starter) ·
   launcher/ (macOS: keep privacy approvals across package updates — optional)

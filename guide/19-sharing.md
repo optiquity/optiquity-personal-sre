@@ -43,8 +43,9 @@ it. Any other session adds a row to a publish queue kept in the private repo: wh
 publish, and where its private record is. The maintainer derives the public text and, before
 publishing, sends each live source session ([16 · Several sessions in one
 repo](16-multinode.md#several-sessions-in-one-repo)) the exact claims drawn from its work, to narrow
-or correct ([E19](examples/E19-agents-that-talk-to-each-other.md)). *Adopted recently: whether it
-keeps the public repo current is not shown yet.*
+or correct ([E19](examples/E19-agents-that-talk-to-each-other.md)). *In the first two weeks of that
+arrangement the public repo took about fifty commits, against five in all of November. A count shows work,
+not that nothing is missing.*
 
 ⚠ **Say plainly what the guard cannot catch.** It matches patterns: names, home paths, addresses,
 emails, secret and token shapes. It cannot see **identifying context**: a distinctive figure, a date,

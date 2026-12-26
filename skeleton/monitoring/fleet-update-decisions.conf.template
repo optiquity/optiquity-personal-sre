@@ -10,7 +10,8 @@
 #     revisit    YYYY-MM-DD. A hold carries a revisit date. `-` (no date) is accepted, but on any
 #                decision other than `self-updating` it is listed in every digest as NO REVISIT DATE
 #                (a finding, not an error): a hold with no date is one nobody revisits. A
-#                self-updating app has nothing to revisit, so `-` is fine there.
+#                self-updating app needs no date, so `-` is fine there — but read its running version
+#                in each update pass (guide E10): one set to ask first falls behind unseen.
 #
 # A row with the wrong number of fields, or a revisit that isn't a date or -, is REPORTED.
 

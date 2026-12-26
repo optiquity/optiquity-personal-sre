@@ -3,6 +3,31 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — statements that were wrong, out of date, or disagreed with each other
+
+Text only: the guide was checked against the source fleet's records and against itself. **Nothing is required.** Worth
+doing if it applies to you:
+
+- **Rules file:** rule 2 now says one approval may cover a whole landing, from staging to a push without force, when
+  the request says so. Rule 9 puts deferrals in the project's `STATUS.md`. Copy the two sentences from
+  `skeleton/CLAUDE.md.template` or `skeleton/AGENTS.md.template` if you want them.
+- **No status files yet:** every project gets three documents, not two. Follow `skeleton/status/README.md`.
+- **Config applied on a schedule:** approving a commit is then approving its apply, so the request names the machines
+  it reaches, and the job takes the backup (`guide/05-chezmoi.md`).
+- **Work tracked in GitHub issues as well:** the queue and its status live in the issues, the rest in `STATUS.md`
+  (`guide/04-structure.md`).
+- **Self-updating apps in your list of decisions:** no revisit date, but read each one's running version in every
+  update pass.
+
+**Corrected facts.** In `guide/17a-case-monitoring-the-proxy.md`, the disk had been running slow for about three
+weeks, not failing for three; the failures anyone could see ran for about a day and a half.
+`guide/03a-case-four-wrong-causes.md` said they followed weeks of silence; its record covers only the days before. In
+`guide/17-monitoring.md`, the failing conversion job ran at least 19 hours, not weeks. **Brought up to date:** the
+lock helper and the status file are in daily use; up to seven sessions have worked in one repo at once, still without
+a formal pilot; `guide/19-sharing.md` says what one maintainer has changed so far. **Made to agree:** the dashboard is
+one page whose data is split into one file per project once several sessions write it, and it shows what was last
+recorded, never live health; a wider GitHub token means the operator can do more once you approve, not without asking.
+
 ## 2026-12-25 — setup: four faults that stopped or misled a new user
 
 `bootstrap.sh`, the setup prompt in `GETTING-STARTED.md`, both ignore templates, the onboarding plan and

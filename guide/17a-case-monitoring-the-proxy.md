@@ -23,7 +23,7 @@ machine was supposed to perform.
 ⚠ **The adjacent thing is almost always healthy.** That is what makes the class so expensive: the
 dashboard stays green, the digest stays quiet, and the system underneath does not work.
 
-The worst instance ran for three weeks. The one that should sting most is the sixth, where the
+Some of them ran for weeks. The one that should sting most is the sixth, where the
 monitoring failed to notice that the mechanism keeping the monitoring deployed had been dead for
 twenty days.
 
@@ -105,15 +105,19 @@ something checks the signal's own freshness.*
 
 **The fix** made the *live* boot time the trigger and demoted the file to enrichment.
 
-#### 5 · Three weeks of a failing disk behind a green ping
+#### 5 · Three weeks of a slow disk behind a green ping
 
 A NAS held a RAID array. One drive began failing. Because that drive was a member of the OS
 partition, the swap partition and the data volume simultaneously, its stalls wedged all three: an
 administrative login that hung, blocked file-service threads, and an application on another machine
 failing with *"no space left on device"* against **8 TB of free space.**
 
-**This ran for about three weeks.** The monitoring's view of the NAS was *reachability*, and the
-NAS answered pings throughout.
+**The failures anyone could see ran for about a day and a half** before the disk was found
+([03a](03a-case-four-wrong-causes.md) tells that part). **By then the drive had been running slow for about
+three weeks.** The NAS keeps a history of each drive's response times, and for most of those weeks this
+drive's slowest responses took about twice as long as those of the drives of the same age beside it.
+Nothing read that history. The monitoring's view of the NAS was *reachability*, and the NAS answered pings
+throughout.
 
 ⚠ **The storage vendor's own management UI reported all drives "Healthy" — while its own backend
 held a per-drive field reading `critical` for that disk.** The headline was an aggregate that did
@@ -137,7 +141,7 @@ including an automation job and a database-backup schedule.
 
 ⚠ **The health checks watched services and artifacts. They did not watch whether the fleet's own
 scheduled jobs were running.** The monitoring did not notice that the mechanism which keeps the
-monitoring deployed had been dead for three weeks.
+monitoring deployed had been dead for twenty days.
 
 **And the second failure hid behind the first.** Fixing the config file did not restore the sync:
 a routine package upgrade earlier that same day had replaced the config manager's binary and

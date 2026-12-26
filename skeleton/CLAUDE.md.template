@@ -40,7 +40,10 @@ here, in the guide and in every other repo built from it. Your own rules start a
 2. **No version-control state changes without explicit approval.** Every time, any tool path:
    `git add` (staging counts), `commit`, `push` (any remote), `rm`/`mv`/`reset`/`restore`/
    `checkout` of tracked paths, `clean`, branch/tag delete or rewrite, and any host mutation
-   (PR/issue/repo/release create·edit·merge·close). Read-only queries are always fine.
+   (PR/issue/repo/release create·edit·merge·close). Read-only queries are always fine. One approval
+   may cover a whole landing (stage, commit, fetch, rebase, checks, push without force) when the request
+   says so and names the change; it never covers a force-push, or a further change that wasn't listed
+   with the request (rule 5).
 
 3. **Secrets never enter version control.** `.env`, tokens, keys, credentials, auth files —
    permanently excluded by the ignore files. When in doubt, don't stage it.
@@ -67,7 +70,7 @@ here, in the guide and in every other repo built from it. Your own rules start a
    rules only.
 
 9. **No silent deferral.** Only defer when blocked, too large for now, or better grouped later — and
-   write every deferral into the relevant plan doc (or the registry) with a reason and an
+   write every deferral into the project's `STATUS.md` with a reason and an
    approximate when.
 
 10. **Reads are always free.** Any read-only operation — files, `git status`, diffs, dry runs,

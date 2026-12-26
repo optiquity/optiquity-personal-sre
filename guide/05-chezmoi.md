@@ -176,14 +176,18 @@ encoded as governance rules:
    Applied ≠ working.
 
 Prefer a **manual pull+apply** you drive over a fully automatic background sync, at least
-until you trust the setup — automatic apply removes the human from the one step that changes
-live state.
+until you trust the setup — automatic apply removes the last look at the diff, on the one step
+that changes live state.
 
 ### If you do automate the apply
 
-A scheduled sync is reasonable once the setup is proven, and it needs three things the manual
-workflow gets for free:
+A scheduled sync is reasonable once the setup is proven: two of the source fleet's machines now apply
+every fifteen minutes. **It moves the approval; it doesn't remove it.** Landing a commit is then what
+applies it, so a request to land a change to managed files says which nodes it will reach, and that yes is
+the one principle 1 asks for. A scheduled sync also needs four things the manual workflow gets for free:
 
+- **Take the backup.** Principle 4 still holds, the config manager takes none, and nobody is there to do it.
+  Have the job copy what it will touch before it applies.
 - **Force non-interactivity explicitly.** This is the one that will actually break you. Config
   managers *prompt* when a managed file was changed by something other than themselves —
   *"has changed since I last wrote it: diff / overwrite / skip / quit?"* A file you deleted by hand
@@ -201,9 +205,9 @@ workflow gets for free:
   sounds careful but is what produces the hang above. Since the model is **machines are derived,
   never authored**, letting the source win is consistent — but **record every overwrite**, because a
   hand-edit on a node is an anomaly worth seeing rather than erasing silently.
-- **Verify what landed, not just that it landed.** Unreviewed changes now reach every node within one
-  interval, and a script with a syntax error is written to disk perfectly happily — it fails only when
-  something *runs* it, which may be days later and far from the cause. Syntax-check what you applied
+- **Verify what landed, not just that it landed.** A change now reaches every node within one interval with
+  nobody watching it land, and a script with a syntax error is written to disk perfectly happily — it
+  fails only when something *runs* it, which may be days later and far from the cause. Syntax-check what you applied
   and surface failures where you will read them. *"The file was written"* is not *"the file
   works"* — the same distinction as *"the process ran"* versus *"the work happened"*
   ([17 · Monitoring](17-monitoring.md)). **Watch the apply's result, not only the fetch:** a sync

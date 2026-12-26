@@ -1,7 +1,7 @@
 # sessions — set up several AI sessions in one repo
 
 > **In use; the formal pilot not yet run.** In the source fleet, several sessions have worked side by side in one repo for several weeks, up to
-> five at once, each taking a lock before it changes a machine. The planned pilot, which records every overlap over a few
+> seven at once, each taking a lock before it changes a machine. The planned pilot, which records every overlap over a few
 > days, has not been run as such, so treat this as working practice rather than a proven design.
 > The *why*, and what use has shown, is in
 > [16 · Multi-node](../../guide/16-multinode.md#several-sessions-in-one-repo).
@@ -95,7 +95,8 @@ Build it to [`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md), with every test ther
 planted defect. Install it through your config manager, then **check that it is actually installed on
 each machine** (`command -v <helper>`) before any record says so — see that file's last section. Then
 ask your operator one question: **may the helper commit and push lock changes without asking each
-time?** Its self-check (it can only ever change one file under `locks/`) is what makes that safe. Their answer is theirs; without it, every lock waits for them.
+time?** Its self-check (it can only ever change one file under `locks/`) is what makes that safe.
+Their answer is theirs; without it, every lock waits for them. If it is yes, write it into principle 2 as a named exception: *a lock commit made by the helper needs no approval*.
 
 ### Step 7 — the rules
 

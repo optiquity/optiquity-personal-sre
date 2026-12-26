@@ -92,10 +92,12 @@ You only need the first. The distinction matters because it forces the disciplin
 [06 · Secrets](06-secrets.md)) — the private repo is private, but it *still* never contains
 secrets, so that if any part is ever shared, the habit is already in place.
 
-## Two documents every project gets
+## Three documents every project gets
 
-Projects are the unit of work — but a project is not just a status line and a runbook. **Two
-documents bracket it**, and they are process standards rather than paperwork:
+Projects are the unit of work — but a project is not just a status line and a runbook. **A status file**
+says where it stands now and what happens next
+([04 · Structure](04-structure.md#where-a-project-stands--its-status-file)). **Two more documents bracket
+the work**, and they are process standards rather than paperwork:
 
 | | **Design** | **Postmortem** |
 |---|---|---|
@@ -225,8 +227,8 @@ tools.** Everything else is opt-in.
 
 - **The hub** (these `guide/` sections) is **platform-agnostic** — concepts and patterns, no
   OS-specific commands, no personal detail.
-- **The spokes** (`platforms/macos.md`, `windows.md`, `linux.md`, `cloud.md`) answer *"what's
-  the equivalent of this on my platform?"* — install commands, service managers, secret
+- **The spokes** (`platforms/macos.md`, `windows.md`, `linux.md`, `raspberry-pi.md`, `cloud.md`)
+  answer *"what's the equivalent of this on my platform?"* — install commands, service managers, secret
   stores, paths. They **don't** re-explain concepts; they map them.
 - **The skeleton** (`skeleton/`) is the generic starter files you copy and fill.
 - **Setup** ([18 · Setup](18-setup.md)) ties it together into a step-by-step (or automated)
