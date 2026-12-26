@@ -59,14 +59,14 @@ change nothing; the third makes one folder. **On a phone?** Read a story instead
 git clone https://github.com/optiquity/optiquity-personal-sre.git && cd optiquity-personal-sre
 ```
 
-**1. The guard that keeps private details out of a public repo.** It plants leaks of 41 kinds, several ways each, and
+**1. The guard that keeps private details out of a public repo.** It plants leaks of 45 kinds, several ways each, and
 has to catch every one. About half a minute.
 
 ```sh
 bash scripts/grep-guard.sh --self-test
 ```
 ```
-grep-guard self-test: ALL 142 PASS
+grep-guard self-test: ALL 154 PASS
 ```
 
 **2. Monitoring that has been seen to fail.** It breaks copies of three of the health tools in 55 ways, one at a time,

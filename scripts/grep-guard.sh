@@ -81,6 +81,8 @@ secret "unquoted secret"  E  '[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|PASSWD|_PASS|API_
 # the line, or before a comment, with a digit in it: `password = var.db_password` is code, not a password. So `secretName: grafana-login` and a sentence about a password pass.
 secret "unquoted setting" Ei '(password|passwd|secret|token|(api|auth|secret|access|private)[_-]?key)[[:space:]]*[:=][[:space:]]*[^[:space:]"'"'"'<$({/~|>][^[:space:]"'"'"'(){}]{3,}[0-9][^[:space:]"'"'"'(){}]*["'"'"',;[:space:]]*(#.*)?$'
 private "unquoted key"    E  '(^|[^A-Za-z0-9])[A-Z0-9]+_KEY=[^[:space:]"'"'"'<$({/~][^[:space:]]{7,}[0-9][^[:space:]]*'
+# The same in the middle of a line, as in a command or a connection string: no space around the = there.
+secret "unquoted setting inside a line" Ei '(password|passwd|secret|token|(api|auth|secret|access|private)[_-]?key)=[^][[:space:]"'"'"'<$({/~|>%][^][[:space:]"'"'"'(){};&,]{3,}[0-9]'
 secret "Bearer token"     Ei 'bearer[[:space:]]+[A-Za-z0-9._~+/=-]{4,}[0-9][A-Za-z0-9._~+/=-]{8,}'
 secret "login in an address" E '[a-z][a-z0-9+.-]*://[^/:@[:space:]"'"'"'<${]*:[^/@[:space:]"'"'"'<${][^/@[:space:]"'"'"']*[0-9][^/@[:space:]"'"'"']*@'
 # A bare `sk-` counts only where a word starts (after \n or %3D too), or every "disk-usage-report-weekly" is a hit.
@@ -92,15 +94,14 @@ secret "token: Google API" E  'AIza[0-9A-Za-z_-]{35}'
 secret "age private key"  E  'AGE-SECRET-KEY-1[A-Z0-9]{50,}'
 secret "token: npm, GitLab, Tailscale, Stripe, Hugging Face, Telegram, Slack webhook" E '(npm_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_-]{20,}|tskey-[a-z]+-[A-Za-z0-9-]{10,}|[rs]k_live_[A-Za-z0-9]{16,}|(^|[^A-Za-z0-9])hf_[A-Za-z0-9]{30,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{32,}|hooks\.slack\.com/services/T[A-Z0-9]+/)'
 
-# With --secrets, a setting that only POINTS to a secret is taken out of its line before the line is judged again:
-# a name ending in _file, _command and so on, a 1Password address, a chezmoi template, a count of tokens. What is left
-# of the line still counts, so one reference can't hide a real key beside it: a value without quotes ends at the first
-# space, quote or , ; | : ? & or bracket, and an address with a question mark in it is judged from there on.
+# With --secrets, a line is judged again without what only POINTS to a secret: the NAME of a setting that ends in _file,
+# _command and so on (its value stays, and is judged: a password can hide in a command or an address), a 1Password
+# address, a chezmoi template, a count of tokens.
 REFERENCES=(
-  -e "s/[A-Za-z0-9_-]*[_-](env_var|env|command|cmd|file|path|name|url|uri|helper|ENV_VAR|ENV|COMMAND|CMD|FILE|PATH|NAME|URL|URI|HELPER)[\"']?[[:space:]]*[:=][[:space:]]*(\"[^\"?]*\"|'[^'?]*'|[^][:space:]\"',;|:?&{}]*(:\/\/[^][:space:]\"',;|?&{}]*)?)//g"
-  -e "s/[A-Za-z0-9_-]*([Tt]okeniz|TOKENIZ)[A-Za-z0-9_-]*[\"']?[[:space:]]*[:=][[:space:]]*(\"[^\"?]*\"|'[^'?]*'|[^][:space:]\"',;|:?&{}]*(:\/\/[^][:space:]\"',;|?&{}]*)?)//g"
-  -e "s/[A-Za-z0-9_-]*([Tt]okens|TOKENS)[\"']?[[:space:]]*[:=][[:space:]]*[\"']?[0-9]+[\"']?//g"
-  -e "s/\"op:\/\/[^\"]*\"//g" -e "s/'op:\/\/[^']*'//g" -e "s/op:\/\/[^][:space:]\"',;&{}]*//g" -e "s/[\"']?\{\{[^}]*\}\}[\"']?//g"
+  -e "s/[A-Za-z0-9_-]*[_-](env_var|env|command|cmd|file|path|name|url|uri|helper|ENV_VAR|ENV|COMMAND|CMD|FILE|PATH|NAME|URL|URI|HELPER)[\"']?[[:space:]]*[:=][[:space:]]*/ /g"
+  -e "s/[A-Za-z0-9_-]*([Tt]okeniz|TOKENIZ)[A-Za-z0-9_-]*[\"']?[[:space:]]*[:=][[:space:]]*/ /g"
+  -e "s/[A-Za-z0-9_-]*([Tt]okens|TOKENS)[\"']?[[:space:]]*[:=][[:space:]]*[\"']?[0-9]+([^A-Za-z0-9_.+\/=-]|$)/\2/g"
+  -e "s/\"op:\/\/[^\"]*\"//g" -e "s/'op:\/\/[^']*'//g" -e "s/op:\/\/[^][:space:]\"',;|&{}]*//g" -e "s/[\"']?\{\{[^}]*\}\}[\"']?//g"
 )
 
 # Test hook only: an extra pattern, used by --self-test to prove a scan ERROR fails closed.
@@ -288,6 +289,10 @@ self_test() {
   leak "secret beside a reference" "{\"token_file\": \"/run/x\", \"password\": \"hunter2hunter2\"}"
   leak "secret in one-line JSON" "{\"user_name\":\"ada\",\"api_url\":\"https://example.com\",\"password\":\"hunter2hunter2\"}"
   leak "secret in an address"   "WEBHOOK_URL=https://hooks.example.com/in?api_key=hunter2hunter2"
+  leak "secret in a connection string" "DATABASE_URL=\"Server=db;User=app;Password=hunter2hunter2\""
+  leak "secret in a command"    "login_command = \"tool --user me --password=hunter2hunter2\""
+  leak "secret in the middle of a line" "login_command = \"tool --password=hunter2hunter2 --user me\""
+  leak "tokens that start with a digit" "API_TOKENS='9f8a7b6c5d4e3f2a1b0c'"
   leak "the same, in JSON"      "  \"webhook_url\": \"https://hooks.example.com/in?token=hunter2hunter2\","
   leak "secret after a reference" "A_TOKEN=op://Private/a/b DB_NAME=app;DB_PASSWORD=hunter2hunter2 npm start"
   leak "secret after a broken character" "$(printf '\351') password = \"hunter2hunter2\""
@@ -390,6 +395,7 @@ export GITHUB_TOKEN_FILE=/run/secrets/github
 GITHUB_TOKEN=op://Private/github/token
 password = "op://Private/mail/password"
 TOKEN_URL=https://login.example.com/oauth2/token
+{"token_file": "/run/secrets/token2", "secret_path": "kv/data/app2"}
 {"token": "{{ onepasswordRead "op://Private/x/y" }}", "max_tokens": "120000"}
 tokenizer = "cl100k_base"
 MAX_THINKING_TOKENS=31999000

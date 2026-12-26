@@ -3,6 +3,15 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-26 — the scan for secrets reads the value too
+
+With `--secrets`, a setting whose name ends in `_url`, `_command`, `_file` and the like was passed without a look at its
+value, so a password inside a connection string (`DATABASE_URL="…;Password=…"`) or a command
+(`login_command = "… --password=…"`) got through. Only the name is passed now. In a public repo's scan too, `password=…`
+is now caught in the middle of a line, not only at its end.
+**If you copied `scripts/grep-guard.sh` earlier today,** copy it again and run it once on your whole repo, with
+`--secrets` in a private one.
+
 ## 2026-12-26 — useful on the first day
 
 A new repo used to be rules and templates: right, but nothing to see. `bootstrap.sh` now also adds:
