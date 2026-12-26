@@ -3,6 +3,13 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — four out-of-date statements corrected
+
+Text only. The README names the current version of the issue-tracking folder (0.1.0005). `AGENTS.md` counts the case
+studies and examples there are now. `guide/02-operator.md` and `skeleton/README.md` say what chapter 16 says about
+several sessions in one repo: in use, its formal pilot not yet run. The setup prompt in `GETTING-STARTED.md` lists
+Node.js as recommended, as the requirements table does, not as required. Nothing to re-check in your own repo.
+
 ## 2026-12-25 — content generation: no named example pipeline
 
 `guide/15-content-generation.md`, *The field*, text only. The link to one example of a grounded generation pipeline is

@@ -28,7 +28,7 @@ Editing one when you meant the other is the easiest mistake to make here.
 
 | Path | What it holds |
 |---|---|
-| `guide/` | The *why* — 21 numbered chapters (00–20) plus 8 case studies (`03a`, `05b`, …), platform-agnostic. Start at `guide/_contents.md`. |
+| `guide/` | The *why* — 21 numbered chapters (00–20) plus 9 case studies (`03a`, `05b`, …), platform-agnostic. Start at `guide/_contents.md`. |
 | `guide/examples/` | Worked end-to-end examples (A/B/C/D/E series), catalogued in chapter 20. |
 | `platforms/` | The *how*, per OS — macOS, Linux, Windows, Raspberry Pi, Cloud. |
 | `skeleton/` | Starter files users copy. Indexed by `skeleton/README.md`. |
@@ -74,7 +74,7 @@ explained") far more cheaply than reading files.
 If no index exists, just work normally; nothing here depends on it.
 
 **There is deliberately NO refresh hook on this repo, and that is not an oversight.** This repo is
-~90% prose (29 chapters and 18 worked examples, plus templates, against a handful of scripts). On a prose-heavy repo
+~90% prose (30 chapters and 19 worked examples, plus templates, against a handful of scripts). On a prose-heavy repo
 the cheap *structural* refresh can replace a curated semantic index — concept-level nodes — with
 raw heading-level nodes, and it looks like it succeeded. So the index here is refreshed
 **deliberately**, via the graphify skill's `/graphify . --update`, not automatically on commit.

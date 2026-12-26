@@ -66,8 +66,9 @@ Work through these phases with me, one at a time, confirming before moving on:
 
 1. ORIENT. Ask me: my git host + username; whether this is single- or multi-node; this
    machine's role (workstation/server/nas/other); my OS. Then tell me which platform spoke
-   applies and summarize the hard-core requirements (git, Node.js, an AI CLI + account, a
-   config manager (chezmoi), a secret store).
+   applies and summarize the hard requirements (git + a git host account, an AI CLI + account,
+   a config manager (chezmoi), a secret store) and the recommended tools (Node.js among them,
+   which many MCP servers need).
 
 2. REPO. Create (or clone) MY OWN private repo — this is where all my work lives; the framework
    repo is a read-only reference I never edit. Confirm the repo name + local directory with me.
