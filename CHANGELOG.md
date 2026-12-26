@@ -3,6 +3,11 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — a one-way mirror: check first that the service allows it
+
+`guide/14-automation.md`, *A one-way mirror into another service*, text only: one line before anything is built.
+**If you automate a service through your own account:** read its terms and developer pages for what they allow.
+
 ## 2026-12-25 — four out-of-date statements corrected
 
 Text only. The README names the current version of the issue-tracking folder (0.1.0005). `AGENTS.md` counts the case

@@ -151,6 +151,10 @@ around it is [C20 · A queue pipeline](examples/C20-queue-pipeline.md).
 
 ### A one-way mirror into another service
 
+**Check first whether the service you write to allows automation.** Its terms, and its developer pages if it
+has any, should say. Some services don't want outside tools acting on an account, and one that finds yours can
+close it.
+
 An automation that keeps one service an exact copy of another creates, changes and **deletes** in a
 place you don't control, with no person approving each run. That makes it an exception to the warning
 above about acting without a human gate, and it is acceptable only with the safeguards below: a
