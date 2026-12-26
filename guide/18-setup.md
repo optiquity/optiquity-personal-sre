@@ -48,11 +48,12 @@ The most hands-on-but-transparent path: you place every file yourself.
 1. Install git and the config manager (see your platform spoke), and create + clone your
    **private** repo.
 2. Copy in the skeleton files you want: the rules template (`skeleton/CLAUDE.md.template` or
-   `AGENTS.md.template`), the ignore templates, a permission preset (`skeleton/settings/`), the
-   installer template, and the design + postmortem practice (`skeleton/design/`,
+   `AGENTS.md.template`), `gitignore.template` as `.gitignore` **before your first commit**, a file named
+   `.chezmoiroot` holding the one word `home`, `chezmoiignore.template` as `home/.chezmoiignore`, a
+   permission preset (`skeleton/settings/`), the installer template, and the design + postmortem practice (`skeleton/design/`,
    `skeleton/postmortems/`). **Fill every `<placeholder>` yourself** — roles and placeholders,
    never real machine names in anything you might publish.
-3. `chezmoi init` with your repo as the source, then put this node's role and non-secret data in
+3. Commit and push, then `chezmoi init <your repo's address>` makes it the source, then put this node's role and non-secret data in
    chezmoi's **local, untracked** config: `skeleton/chezmoi.toml.example` shows the keys. The
    framework ships no `.chezmoi.toml.tmpl`, so `init` does not prompt. The example's last section
    shows how to add prompts if you want them.
@@ -72,10 +73,12 @@ your AI CLI (Tier 3) to finish. It does, in order:
 3. **Creates your private repo** with `gh`, if your auth has the `repo` scope, after a y/N
    prompt. Otherwise it prints the manual steps. **Already cloned one?** Run it with
    `--no-create-repo --dir <your-clone>`, and it uses the clone as-is.
-4. **Seeds the repo, uncommitted.** It writes a rules file, `PROJECTS.md`, `PLAYBOOK.md`, the
-   design + postmortem practice, the onboarding project's own design doc and postmortem draft,
-   peer messaging, and a "resume here" plan. It **never overwrites a file that already exists**;
-   it lists what it kept.
+4. **Seeds the repo, uncommitted.** It writes a `.gitignore` that keeps secrets out of the first
+   commit, a rules file, `PROJECTS.md`, `PLAYBOOK.md`, the design + postmortem practice, the
+   onboarding project's own design doc and postmortem draft, peer messaging, a `home/` folder that is
+   all chezmoi reads ([04 · Structure](04-structure.md#where-files-live--mechanism-not-topic)), and a
+   "resume here" plan. It **never overwrites a file that already exists**; it lists what it kept, and
+   warns if your own `.gitignore` would let a common secret file through.
 5. **Hands off.** It tells you to open your AI CLI in the new repo, which resumes from the plan.
 
 It commits and pushes nothing, and it is safe to re-run. Installs and repo creation ask first —
@@ -88,9 +91,9 @@ The most on-brand path: since the framework is AI-CLI-driven, you can have the *
 itself up**, conversationally. `GETTING-STARTED.md` carries a **canned prompt** you paste into
 the AI CLI:
 
-1. Install the AI CLI (your platform spoke) and open it in an empty directory.
-2. Paste the setup prompt. It instructs the operator to read the framework's guide, ask you the
-   handful of decisions (roles, posture, MCP), and walk you through creating the repo, wiring
+1. Install the AI CLI (your platform spoke) and open it in the folder that will hold your repos.
+2. Paste the setup prompt. It instructs the operator to fetch the framework and read its guide, run
+   `bootstrap.sh` on your repo with your ok, ask you the handful of decisions (roles, posture, MCP), and walk you through creating the repo, wiring
    the config manager, setting up secrets, and tracking your first project — **pausing for your
    approval at every material step** (per the governance rules the setup itself establishes).
 3. You answer questions and approve steps; the operator does the mechanical work.

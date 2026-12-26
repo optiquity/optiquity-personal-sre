@@ -32,7 +32,7 @@ jobs:
         run: python3 skeleton/sessions/tests/test_session_tools.py </dev/null && python3 skeleton/sessions/tests/test_session_tools.py --mutants </dev/null
       - name: Pre-commit hook — from a git working copy and with commit -a (real git, installed as documented)
         run: python3 scripts/test_pre_commit_hook.py </dev/null
-      - name: bootstrap.sh — the directory answer (~, relative), run whole with --no-create-repo
+      - name: bootstrap.sh — the directory answer, and the repo it leaves (secrets ignored, only home/ applied), run whole
         run: python3 scripts/test_bootstrap.py </dev/null
       - name: Rules templates numbered like chapter 03
         run: python3 scripts/check-rules-templates.py

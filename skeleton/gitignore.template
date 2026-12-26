@@ -3,40 +3,93 @@
 # Strategy: ALLOWLIST for sensitive areas — deny everything, then un-ignore only
 # the specific known-safe files. Fails CLOSED: a new file near secrets is excluded
 # until you deliberately allow it. Copy to your repo root as .gitignore and adapt.
+#
+# Three things to know before you edit it:
+#  - A comment needs its OWN line. Git reads `pattern   # note` as part of the pattern, and then
+#    ignores nothing.
+#  - `git status` never shows an ignored file. If one you want seems to be missing from a commit,
+#    `git check-ignore -v <file>` names the line that blocks it.
+#  - To allow a file, add  !path/to/file  at the END. If its FOLDER is what is blocked, allow the
+#    folder, with a slash:  !docs/secrets/
+#    chezmoi keeps a list of its own, .chezmoiignore: a setting it should apply must be allowed there too.
+#
+# chezmoi renames what it stores: ~/.netrc becomes private_dot_netrc. That is why most names below
+# appear twice, or start with a star.
 
 # ── Hard-exclude secret shapes, everywhere, permanently ─────────────────────
-**/.env
+**/*.env
 **/.env.*
-# grep-guard's list of YOUR names — local by design (guide/19-sharing.md)
-**/.grep-guard.local
+**/.envrc
+**/*dot_env
+**/*dot_env.*
+**/*dot_envrc*
 **/*.pem
 **/*.key
-# SSH private keys (id_rsa, id_ed25519, id_ecdsa, …) and vault files. ⚠ A comment must be on its OWN
-# line: git reads `pattern   # note` as part of the pattern, and then ignores nothing.
-**/id_*
 **/*.kdbx
 **/*.p12
 **/*.pfx
-**/credentials.json
-**/service-account*.json
+**/*service-account*.json
+# grep-guard's list of YOUR names — local by design (guide/19-sharing.md)
+**/.grep-guard.local
+
+# ── SSH: private keys, whatever they are called ─────────────────────────────
+# (id_rsa, id_ed25519, …, and everything in an .ssh folder but its config and public keys)
+**/id_*
+**/*private_id_*
+**/*readonly_id_*
+**/.ssh/*
+**/*dot_ssh/*
+!**/.ssh/config
+!**/*dot_ssh/*config
+!**/*dot_ssh/*config.tmpl
+!**/*dot_ssh/config.d/
+!**/id_*.pub
+!**/*dot_ssh/*.pub
+
+# ── Sign-in files that tools keep in your home folder ───────────────────────
+**/.netrc*
+**/*_netrc*
+**/.git-credentials
+**/.pgpass
+**/*dot_pgpass*
+**/.pypirc
+**/*dot_pypirc*
+# npm's settings can hold a sign-in token. If yours doesn't, allow it at the end of this file.
+**/.npmrc
+**/*dot_npmrc*
+**/*auth.json
+**/.kube/
+**/*dot_kube/
+**/.docker/*config.json
+**/*dot_docker/*config.json
+**/*gh/*hosts.yml
+
+# ── Anything whose NAME says what it is, in capitals or not ─────────────────
+# Broad on purpose, so it also blocks a tokenizer.py: allow such a file at the end.
+**/*[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll]*
+**/*[Tt][Oo][Kk][Ee][Nn]*
+**/*[Ss][Ee][Cc][Rr][Ee][Tt]*
+**/*[Pp][Aa][Ss][Ss][Ww]*
 
 # ── Credential/auth directories for your tools (add yours) ──────────────────
 # .config/<tool>/auth/
-# .<tool>/credentials
+# .<tool>/session
+
+# ── Logs of what your AI sessions tell each other ───────────────────────────
+# A repo can become public, and git history keeps what you committed. Track them deliberately (remove this
+# line) or not at all.
+docs/peer-conversations/
 
 # ── Config-manager local data (holds node identity) ─────────────────────────
 chezmoi.toml
 .chezmoi.toml.local
 
 # ── Allowlist pattern for a sensitive directory ─────────────────────────────
-# Deny-all the dir, then un-ignore ONLY known-safe files:
+# Deny everything in the folder, then un-ignore ONLY known-safe files:
 #
 #   sensitive-dir/*
-#   !sensitive-dir/                 # keep the dir itself trackable
-#   !sensitive-dir/README.md        # a safe file, explicitly allowed
-#   !sensitive-dir/config.example   # placeholders only, no real values
-#
-# Never un-ignore an .env, a *.kdbx, or a *token* file back in.
+#   !sensitive-dir/README.md
+#   !sensitive-dir/config.example
 
 # ── OS / editor noise ───────────────────────────────────────────────────────
 .DS_Store
@@ -44,3 +97,8 @@ chezmoi.toml
 *~
 .idea/
 .vscode/
+
+# ── Files you want although a line above blocks them ────────────────────────
+# One per line, each a file you have opened and know holds no secret. Never a real .env, a vault, or a
+# file that holds an actual token.
+!**/.env.example

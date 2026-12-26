@@ -3,6 +3,22 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-25 — setup: four faults that stopped or misled a new user
+
+`bootstrap.sh`, the setup prompt in `GETTING-STARTED.md`, both ignore templates, the onboarding plan and
+`guide/18-setup.md`. Setting up a new repo as written had four faults, found by having an outsider do it. The setup
+prompt never said where this framework is; it now fetches it and runs `bootstrap.sh`. chezmoi would have copied the
+repo's own documents into the home folder; a `.chezmoiroot` file now makes `home/` the only folder it reads.
+`chezmoiignore.template` stopped chezmoi with an error until a role was set, because a `#` does not stop it from
+running a template line. And `bootstrap.sh` left no ignore list for secrets, while `gitignore.template` missed sign-in
+files such as `.netrc`, SSH keys with other names, and the names chezmoi gives all of these; its example of allowing a
+file did nothing, because git reads a comment after a pattern as part of it. **If you set up your repo before this:**
+add the lines of the new `skeleton/gitignore.template` to your `.gitignore`, keeping your own; run `git ls-files -ci
+--exclude-from=<this framework>/skeleton/gitignore.template` in your repo's top folder, which lists files already
+committed that it would block, and open each one; and look in your home folder for a stray `CLAUDE.md`, `PROJECTS.md`,
+`PLAYBOOK.md` or `docs/`. **Don't add `.chezmoiroot` to a repo chezmoi already uses** without reading
+`guide/05a-case-silent-config-migration.md` first.
+
 ## 2026-12-25 — a one-way mirror: check first that the service allows it
 
 `guide/14-automation.md`, *A one-way mirror into another service*, text only: one line before anything is built.

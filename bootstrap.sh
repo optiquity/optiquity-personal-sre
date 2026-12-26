@@ -9,8 +9,9 @@
 #   1. Detects your platform + checks hard-core prerequisites (offers to install).
 #   2. (optional) Creates your private git repo — only if your `gh` auth can, after
 #      a tell-then-ask y/N prompt. Degrades gracefully to manual steps otherwise.
-#   3. Seeds your repo (UNCOMMITTED) with a rules file, a project registry, a playbook,
-#      the design + postmortem practice, peer messaging, and an onboarding "resume
+#   3. Seeds your repo (UNCOMMITTED) with an ignore list that keeps secrets out of git, a
+#      rules file, a project registry, a playbook, the design + postmortem practice, peer
+#      messaging, a home/ folder for the settings chezmoi applies, and an onboarding "resume
 #      here" doc — so your next AI CLI session picks up where this left off. It NEVER
 #      overwrites a file that already exists; it reports what it kept.
 #   4. Tells you to continue in the new repo with the AI CLI of your choice.
@@ -197,9 +198,9 @@ if [ "$REPO_READY" = 0 ] && [ "$CAN_CREATE" = 1 ]; then
   say "Ready to create your private repo:"
   info "  • create  https://$GIT_HOST/$GIT_USER/$REPO_NAME  (PRIVATE)"
   info "  • clone it to  $TARGET_DIR"
-  info "  • seed it (UNCOMMITTED) with your rules file, project registry and playbook, the open"
-  info "    onboarding project (plan, design, postmortem), the design + postmortem practice, and the"
-  info "    peer-messaging standard"
+  info "  • seed it (UNCOMMITTED) with an ignore list for secrets, your rules file, project registry"
+  info "    and playbook, the open onboarding project (plan, design, postmortem), the design +"
+  info "    postmortem practice, the peer-messaging standard, and home/ for the settings chezmoi applies"
   info "  Nothing is committed or pushed; the seed is left for your AI CLI to commit (with your ok)."
   if ask "Proceed?"; then
     if gh repo view "$GIT_USER/$REPO_NAME" >/dev/null 2>&1; then
@@ -220,7 +221,7 @@ fi
 # seed <template> <dest> [sed expressions…] — render a template into YOUR repo, but
 # NEVER over a file that already exists: an existing repo's rules or registry are
 # its owner's work. Anything kept is reported, so you can compare it by hand.
-SEEDED=(); KEPT=()
+SEEDED=(); KEPT=(); OTHER=()
 seed() {
   local src="$1" dest="$2"; shift 2
   [ -f "$src" ] || { info "✗ template missing: $src"; return 1; }
@@ -234,6 +235,28 @@ if [ "$REPO_READY" = 1 ] && [ -d "$TARGET_DIR/.git" ]; then
   S="$FRAMEWORK_DIR/skeleton"
   TODAY="$(date +%Y-%m-%d)"
   FILL=(-e "s|<repo-name>|$REPO_NAME|g" -e "s|<role>|$ROLE|g")
+  # The ignore list first: it is what keeps a secret out of the very first commit (guide/06).
+  seed "$S/gitignore.template" "$TARGET_DIR/.gitignore"
+  # chezmoi applies home/ and nothing else, so this repo's own documents never land in your home folder
+  # (guide/04, "Where files live"). Only when the top of the repo holds nothing chezmoi might already be
+  # applying: in a repo that is a chezmoi source at its root, the marker would make chezmoi stop seeing every
+  # file it manages there (guide/05a). Any name not known to be harmless counts, `bin/` included.
+  if [ ! -e "$TARGET_DIR/.chezmoiroot" ]; then
+    while IFS= read -r f; do
+      case "$f" in
+        .chezmoi*) OTHER+=("$f") ;;
+        .*) ;;                                    # chezmoi itself skips every other name that starts with a dot
+        README*|LICENSE*|CONTRIBUTING*|SECURITY*|CHANGELOG*|CLAUDE.md|AGENTS.md|GEMINI.md|PROJECTS.md|PLAYBOOK.md|docs) ;;
+        *) OTHER+=("$f") ;;
+      esac
+    done < <(ls -A "$TARGET_DIR")
+    if [ "${#OTHER[@]}" = 0 ]; then
+      printf 'home\n' > "$TARGET_DIR/.chezmoiroot"; SEEDED+=(".chezmoiroot")
+    fi
+  fi
+  if [ -e "$TARGET_DIR/.chezmoiroot" ] && [ "$(head -1 "$TARGET_DIR/.chezmoiroot")" = home ]; then
+    seed "$S/chezmoiignore.template" "$TARGET_DIR/home/.chezmoiignore"
+  fi
   # Rules file (filled from the template):
   seed "$S/CLAUDE.md.template" "$TARGET_DIR/CLAUDE.md" \
        -e "s|<your-repo-name>|$REPO_NAME|g" -e "s|<git-host>|$GIT_HOST|g" -e "s|<git-user>|$GIT_USER|g"
@@ -241,7 +264,7 @@ if [ "$REPO_READY" = 1 ] && [ -d "$TARGET_DIR/.git" ]; then
   seed "$S/onboarding/PROJECTS.md"       "$TARGET_DIR/PROJECTS.md"  "${FILL[@]}"
   seed "$S/onboarding/PLAYBOOK.md"       "$TARGET_DIR/PLAYBOOK.md"  "${FILL[@]}"
   seed "$S/onboarding/onboarding-PLAN.md" "$TARGET_DIR/docs/onboarding/PLAN.md" \
-       "${FILL[@]}" -e "s|<framework-dir>|$FRAMEWORK_DIR|g"
+       "${FILL[@]}" -e "s|<framework-dir>|$FRAMEWORK_DIR|g" -e "s|<git-host>|$GIT_HOST|g" -e "s|<git-user>|$GIT_USER|g"
   # The design + postmortem practice (principles 14–15) and the status file: the rules and
   # templates, plus the open onboarding project's own design doc, postmortem draft and status
   # file — all three created at open, not close.
@@ -287,6 +310,34 @@ if [ "$REPO_READY" = 1 ] && [ -d "$TARGET_DIR/.git" ]; then
   if [ "${#KEPT[@]}" -gt 0 ]; then
     info "• Kept as-is (already existed — compare with $S by hand if you want the template):"
     for f in "${KEPT[@]}"; do info "    $f"; done
+  fi
+  if [ "${#OTHER[@]}" -gt 0 ]; then
+    info "⚠ home/ and .chezmoiroot were NOT added, because the top of this repo already holds: ${OTHER[*]}"
+    info "    If chezmoi applies this repo: leave it so. Adding them would make chezmoi stop managing those files"
+    info "    (guide/05a). List this repo's own documents in its .chezmoiignore, or chezmoi copies them into your"
+    info "    home folder: CLAUDE.md, PROJECTS.md, PLAYBOOK.md, docs/**"
+    info "    If chezmoi does not use it yet: put the one word home in a file named .chezmoiroot, and copy"
+    info "    $S/chezmoiignore.template to home/.chezmoiignore"
+  fi
+  # A .gitignore that was already there is kept, whatever it says: so say what it lets through. And an ignore
+  # list never removes what is committed already: so look for that too.
+  OPEN=()
+  for f in .env .netrc .git-credentials .npmrc .ssh/work_key id_ed25519 auth.json API_TOKEN credentials.json \
+           home/dot_env home/private_dot_netrc home/private_dot_ssh/private_id_ed25519 home/dot_codex/private_auth.json; do
+    git -C "$TARGET_DIR" check-ignore -q --no-index "$f" || OPEN+=("$f")
+  done
+  if [ "${#OPEN[@]}" -gt 0 ]; then
+    info "⚠ Your .gitignore would let these be committed: ${OPEN[*]}"
+    info "    Add the lines you need from $S/gitignore.template BEFORE your first commit."
+  else
+    info "✓ .gitignore blocks the usual secret files (.env, .netrc, SSH keys, names with token or secret in them)."
+    info "    It can't know every tool: add yours in step 3 of docs/onboarding/PLAN.md."
+  fi
+  COMMITTED="$(git -C "$TARGET_DIR" ls-files -ci --exclude-from="$S/gitignore.template")"
+  if [ -n "$COMMITTED" ]; then
+    info "⚠ Already committed, although the framework's ignore list blocks them. Open each one: if it holds a secret,"
+    info "    replace that secret, since git history keeps the old one (guide/19, 'If something leaks anyway'):"
+    printf '%s\n' "$COMMITTED" | sed 's/^/      /'
   fi
   info "  Review + your first commit happen in the next step, under your approval."
 fi

@@ -47,8 +47,8 @@ approval at each material step.
 **How:**
 1. Install an AI coding CLI (Claude Code is the reference — see your platform spoke below) and
    sign in to its account/subscription.
-2. Open it **in the directory where you want your own repo to live** (empty is fine — it will
-   create/clone *your* private repo there, not touch this framework repo).
+2. Open it **in the folder that will hold your repos**, such as `~/Developer`. It fetches this
+   framework if you don't have it yet, and creates or clones *your* private repo beside it.
 3. **Paste the prompt below.** Answer its questions and approve its steps.
 
 > **Two-repo reminder:** when the prompt says "your repo," that's **your own private repo**,
@@ -64,34 +64,52 @@ bootstrapping a service, installing software). Reads and drafts are free; change
 
 Work through these phases with me, one at a time, confirming before moving on:
 
+0. GET THE FRAMEWORK. It is public: https://github.com/optiquity/optiquity-personal-sre
+   Look for a clone on this machine, and bring it up to date (git pull --ff-only). If there is
+   none, ask me where to put it and clone it there, beside my own repo and never inside it. Then
+   read its README.md, GETTING-STARTED.md and
+   guide/00 to 03 before going on. It is a read-only reference: never edit it.
+
 1. ORIENT. Ask me: my git host + username; whether this is single- or multi-node; this
    machine's role (workstation/server/nas/other); my OS. Then tell me which platform spoke
    applies and summarize the hard requirements (git + a git host account, an AI CLI + account,
    a config manager (chezmoi), a secret store) and the recommended tools (Node.js among them,
    which many MCP servers need).
 
-2. REPO. Create (or clone) MY OWN private repo — this is where all my work lives; the framework
-   repo is a read-only reference I never edit. Confirm the repo name + local directory with me.
+2. REPO. Create (or clone) MY OWN private repo — this is where all my work lives. Confirm the
+   repo name + local directory with me. Then read the framework's bootstrap.sh, tell me what it
+   will add, and with my ok run it on my clone, giving every answer as an option:
+     <framework folder>/bootstrap.sh --no-create-repo --dir <my clone> --repo-name <name> \
+       --role <role> --git-host <my git host> --git-user <me>
+   It adds an ignore list for secrets, the rules file, the project registry, the playbook, the
+   design, postmortem and status templates, a home/ folder for my settings, and this setup's own
+   plan. It overwrites nothing and commits nothing. Show me what it kept and any warning it gave.
 
-3. RULES FIRST. Create a rules file (CLAUDE.md for Claude Code / AGENTS.md for Codex) from the
-   framework's template, filled in for my repo and role — in ROLES and PLACEHOLDERS, never
+3. RULES FIRST. Fill in the rules file it added (CLAUDE.md; for Codex, make AGENTS.md from
+   skeleton/AGENTS.md.template) for my repo and role — in ROLES and PLACEHOLDERS, never
    hard-coding machine names. These rules govern everything you do next, including your approval
-   gates. Show it to me and get my ok. Make the initial commit (with my approval).
+   gates. Show it to me and get my ok. Write my answers so far into docs/onboarding/DESIGN.md and
+   mark step 1 done in docs/onboarding/PLAN.md. Make the initial commit and push it (with my
+   approval). Then have me reopen you in my repo's folder, so the rules load by themselves from
+   now on, and carry on from docs/onboarding/PLAN.md.
 
-4. STRUCTURE. Set up the project registry (PROJECTS.md) + a docs/ layout + (optionally) a status
-   dashboard, following guide/04-structure.md ("The dashboard"). Explain the status taxonomy.
+4. STRUCTURE. Show me the project registry (PROJECTS.md), the playbook, and docs/onboarding: this
+   setup's plan, design, status file and postmortem. Explain the status words. Keep those files
+   up to date as we go, and offer a status dashboard later (guide/04-structure.md).
 
 5. PERMISSIONS. Recommend a permission preset for my role (cautious/standard/trusting) and help
    me apply it to the CLI settings. Explain that even "trusting" never auto-approves pushes,
    deletes, deploys, or service bootstraps.
 
-6. SECRETS. Set up the ignore files (allowlist/fail-closed pattern) and my secret store for the
-   platform, and a runtime env file if needed. Confirm the "zero secrets in git" invariant.
-   Never put a secret in a tracked file.
+6. SECRETS. Go through the two ignore files with me (.gitignore and home/.chezmoiignore) and add
+   the credential files my own tools use. Set up my secret store for the platform, and a runtime
+   env file if needed. Confirm the "zero secrets in git" invariant. Never put a secret in a
+   tracked file.
 
 7. CONFIG MANAGER. Help me install and initialize chezmoi against my repo: set my node's role and
    non-secret data (from chezmoi.toml.example), and explain the dev-clone -> prod-source ->
-   pull+apply flow. Do NOT apply anything to the machine without showing me the diff + approval.
+   pull+apply flow. My settings go in home/, the only folder chezmoi reads. Do NOT apply anything
+   to the machine without showing me the diff + approval.
 
 8. (OPTIONAL) MCP: ask which external capabilities I need (git host, filesystem, ...) and help me
    configure them from the templates — no tokens in committed config, filesystem scopes limited.
@@ -108,7 +126,7 @@ Work through these phases with me, one at a time, confirming before moving on:
 
 Throughout: use the framework's guide/ sections as your reference for the WHY, and the
 platforms/<os>.md spoke for the HOW. When a step is version-control or material, describe
-exactly what you'll do and wait for my go. Start with phase 1 now.
+exactly what you'll do and wait for my go. Start with phase 0 now.
 ```
 
 **Notes:**
@@ -178,8 +196,9 @@ framework repo, and it commits nothing.
    ./bootstrap.sh --repo-name my-sre --dir ~/code/my-sre --role workstation
    ```
    It will: check prerequisites → (if your `gh` auth allows, after a y/N prompt) **create your
-   private repo** → **seed it (uncommitted)** with a rules file, a project registry, a starter
-   **playbook** (the layered entrypoint), the design + postmortem practice, peer messaging, and an
+   private repo** → **seed it (uncommitted)** with an ignore list that keeps secrets out of git, a
+   rules file, a project registry, a starter **playbook** (the layered entrypoint), the design +
+   postmortem practice, peer messaging, a `home/` folder for the settings chezmoi applies, and an
    onboarding "resume here" doc. It **never overwrites a file that already exists.** If `gh` can't
    create the repo, it tells you exactly what's missing and prints the manual steps. Already
    created and cloned it yourself? `./bootstrap.sh --no-create-repo --dir <your-clone>` seeds it.

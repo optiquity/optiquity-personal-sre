@@ -50,7 +50,8 @@ track.
 ```gitignore
 # Deny-all a sensitive area, then allow only known-safe files back in:
 secrets-adjacent-dir/*
-!secrets-adjacent-dir/README.md          # a safe file, explicitly allowed
+# A safe file, explicitly allowed. Comments get their own line: git reads one after a pattern as part of it.
+!secrets-adjacent-dir/README.md
 # never add the .env, the .kdbx, the *token* files
 ```
 
@@ -61,6 +62,10 @@ fail closed.
 
 Hard-exclude, everywhere and permanently:
 - `**/.env`, `**/*.pem`, `**/*.key`, `**/id_*` (SSH keys), `**/*.kdbx` (vault files)
+- sign-in files in your home folder (`.netrc`, `.git-credentials`, `auth.json`), and any name with
+  *credential*, *token* or *secret* in it
+- **the same files under your config manager's names:** chezmoi stores `~/.netrc` as `private_dot_netrc`,
+  which a pattern for `.netrc` doesn't match
 - credential/auth directories for your tools
 - anything a tool writes that embeds a token
 

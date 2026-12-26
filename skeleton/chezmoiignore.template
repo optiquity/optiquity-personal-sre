@@ -1,7 +1,9 @@
 # .chezmoiignore template — what the config manager should NOT render onto nodes
 # (guide/05-chezmoi.md, guide/06-secrets.md). Copy to your source root as
-# .chezmoiignore. Note: patterns are matched against the TARGET path (e.g.
-# .local/bin/foo), and this file is itself templatable.
+# .chezmoiignore: home/.chezmoiignore when .chezmoiroot says `home`, as bootstrap.sh
+# sets it up. Note: patterns are matched against the TARGET path (e.g.
+# .local/bin/foo), and this file is itself a template: chezmoi runs anything in double
+# braces, on a line that starts with # too.
 
 # ── Never render secrets / local-only state ────────────────────────────────
 **/.env
@@ -9,13 +11,29 @@
 **/*.key
 **/*.pem
 **/id_*
+!**/id_*.pub
+**/.netrc
+**/.git-credentials
+**/.pgpass
+**/.npmrc
+**/.pypirc
+**/.envrc
+.kube/**
+.docker/config.json
+.config/gh/hosts.yml
 .config/*/auth/**
 
 # ── Docs/design live in the repo but aren't dotfiles to apply ───────────────
-# (Adjust to your layout — keep design/status docs OUT of what gets rendered.)
-docs/**
-README.md
-LICENSE
+# With a .chezmoiroot file these sit outside the source and chezmoi never sees them, so nothing is
+# needed here. WITHOUT one, every file at the top of the repo is copied into your home folder unless
+# it is listed. Only then, take the # off these lines:
+#docs/**
+#README.md
+#LICENSE
+#CLAUDE.md
+#AGENTS.md
+#PROJECTS.md
+#PLAYBOOK.md
 
 # ── Allowlist pattern (same idea as .gitignore): deny a dir, allow known files ──
 #   .local/share/some-skills/*
@@ -27,8 +45,14 @@ LICENSE
 # This lets you track + render a specific skill file while excluding everything
 # else in the tree (including any local state a tool writes there).
 
-# ── Role-conditional exclusion (template) ───────────────────────────────────
-# Exclude a file on nodes where its role doesn't want it:
-#   {{ if ne .role "server" }}
-#   .config/server-only-service.conf
-#   {{ end }}
+# ── Role-conditional exclusion (an example, switched off) ───────────────────
+# Exclude a file on nodes where its role doesn't want it. The example sits inside a template
+# comment, because a # does not stop chezmoi from running it. To use it, set `role` in this node's
+# chezmoi.toml first (chezmoi.toml.example), then copy the three lines out of the comment.
+{{- /*
+{{ if ne .role "server" }}
+.config/server-only-service.conf
+{{ end }}
+*/}}
+
+# ── Your own tools' files: add them below ───────────────────────────────────

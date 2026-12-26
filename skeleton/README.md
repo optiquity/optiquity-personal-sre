@@ -26,7 +26,7 @@ where the *why* lives; this table is just the map back.
 | `onboarding/` | The seed for a brand-new personal-SRE repo (registry, playbook, first docs). | [04 · Structure](../guide/04-structure.md) |
 | `github/` | CI workflow — runs the secret-scan on every push, so the never-leak rule is enforced by a machine. | [19 · Public/shared repos](../guide/19-sharing.md) |
 | `chezmoi.toml.example` | Config-manager settings: role/node data the templates branch on. | [05 · chezmoi](../guide/05-chezmoi.md) |
-| `chezmoiignore.template` | What the config manager must never apply to a machine. | [05 · chezmoi](../guide/05-chezmoi.md) |
+| `chezmoiignore.template` | What the config manager must never apply to a machine. Goes to `home/.chezmoiignore`. | [05 · chezmoi](../guide/05-chezmoi.md) |
 | `gitignore.template` | The allowlist-shaped ignore file — the structural half of zero-secrets-in-git. | [06 · Secrets](../guide/06-secrets.md) |
 | `env.example` | The runtime-secrets file's shape. Copy to a real, git-ignored `.env`; **never commit the filled one.** | [06 · Secrets](../guide/06-secrets.md) |
 
