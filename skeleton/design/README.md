@@ -7,6 +7,7 @@ Templates and rules for a design pass, plus the one rule that makes it stick.
 | [`RULES.md`](RULES.md) | Whether / when / where / which form |
 | [`TEMPLATE-LONG.md`](TEMPLATE-LONG.md) | Full pass — multiple machines, security, storage, persistence, anything hard to undo |
 | [`TEMPLATE-SHORT.md`](TEMPLATE-SHORT.md) | Small, reversible, low-blast-radius work |
+| [A filled example](https://github.com/optiquity/optiquity-personal-sre/tree/main/guide/examples/B21-offsite-backup) | A real project's design, long form, in the framework's repo |
 
 **Pairs with [`../postmortems/`](../postmortems/).** Design is prospective, the postmortem is
 retrospective, and they feed each other in both directions.

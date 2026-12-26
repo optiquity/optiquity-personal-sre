@@ -15,7 +15,7 @@
 A new backup, replacing a tool that had silently skipped a quarter of a media library for over a year,
 was not allowed to go live until its owner judged it designed and tested for every edge case. Its design
 listed 30 edge-case tests to run on the NAS; where a defect could be planted, the test named the one that
-must make it fail. Alongside them, a fast suite of its own checks ran on a laptop against a fake object
+must make it fail. Alongside them, a fast suite of its own checks ran on another machine against a fake object
 store, and every one passed.
 
 Then the tests ran on the real NAS against the real store, in rounds. The owner started each round; the
@@ -48,7 +48,7 @@ live (32 checks by then, all passed).
 
 ## Why the local suite did not see them
 
-The laptop's fake store was a **local folder**. The tool copies into a local folder directly, never with
+The fast suite's fake store was a **local folder**. The tool copies into a local folder directly, never with
 multi-thread uploads, so the wording that broke round 1 could not appear. The largest test file was 20 MB,
 below the 256 MiB cutoff. Even the first attempt to reproduce round 1 used a file below the cutoff and pointed
 away from the cause; reading the real log settled it.

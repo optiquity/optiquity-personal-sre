@@ -253,6 +253,9 @@ this guide comes from and issues in another, and has not settled whether issues 
 **The test of a status file:** if the session that wrote it ended an hour ago, can a new one continue
 from this file alone? If "resume here" lives only in a chat, the answer is no.
 
+**All of it filled in:** [one complete project folder](examples/B21-offsite-backup/README.md), from a real
+project.
+
 **Opening a project** — the order its design, postmortem draft, status file and registry row are written
 and landed in, as one commit once the design is agreed:
 [`skeleton/sessions/STARTING.md`](../skeleton/sessions/STARTING.md) part C (it applies with one session

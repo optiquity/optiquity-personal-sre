@@ -8,6 +8,9 @@ instead of a restore, a comparison run from a third machine, a deletion limit th
 when it trips, and keys that cannot destroy the store's history. Plus the lifecycle traps that make an
 archive tier cost more than it should, and the old tool that came back by itself.
 
+**The project's own files are here too:** [the design, status file, postmortem, owner's steps and test
+results](B21-offsite-backup/README.md), filled in, as an example of how a project is run.
+
 > Generic pattern, no personal config. `<placeholders>` are yours to fill. Commands are for
 > [rclone](https://rclone.org) and Amazon S3, which the source fleet used; the shape carries over to other
 > tools and stores. Parts marked ⛏ were designed or learned but **not built** in the source fleet.
@@ -222,10 +225,12 @@ files found they all matched. After the trial, the package was uninstalled.
 ## What was verified, and what was not
 
 *Built and run in the source fleet. Before go-live:*
-- *edge-case tests on the real NAS against the real store, in six rounds, and two more rounds after go-live
-  for later fixes; where a defect could be planted, it was, and the test was seen to fail
+- *edge-case tests on the real NAS against the real store, in six rounds, and three more after go-live
+  (two for later fixes, one for a new version of rclone); most planted defects were seen to make their test
+  fail
   ([17d](../17d-case-six-test-rounds.md) has the gaps);*
-- *every alert proven by its email arriving;*
+- *the main alerts proven by their emails arriving ("no progress for 6 hours" and "no comparison for over a
+  week" are covered only by tests of the code);*
 - *one restore, checksum and bytes identical;*
 - *a rehearsal (a dry run of what the first run would upload and delete) that agreed, name by name, with the
   inspection.*
@@ -233,11 +238,12 @@ files found they all matched. After the trial, the package was uninstalled.
 *Then a 30-day trial, the old tool retired after it, and two months of clean nightly runs, the trial
 included.*
 
-*Not tested: that the tool, its scheduled task and its key survive a restart of the NAS (deferred; the
-daily checks watch all three). A run stopped mid-way was tested by killing it, and one was stopped for real
+*Later: the tool, its scheduled task and its key came through a system update and restart of the NAS
+unchanged, and the next nightly run was clean. A run stopped mid-way was tested by killing it, and one was stopped for real
 by an unplanned clean shutdown; the one-off script in part 4 reused its saved results, and the next nightly
-run checked the rest. Not built: the
-file-count floor (part 2), the rolling re-check and resuming from saved results (part 4). Not solved: if the
+run checked the rest. Still to come: comparing every file in the store, once, by
+checksum. Not built: the file-count floor (part 2; the owner chose to rely on the deletion limits), the
+rolling re-check and resuming from saved results (part 4). Not solved: if the
 watching machine is down, nothing above is read.*
 
 ## What you learn from this example

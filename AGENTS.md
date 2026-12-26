@@ -29,7 +29,7 @@ Editing one when you meant the other is the easiest mistake to make here.
 | Path | What it holds |
 |---|---|
 | `guide/` | The *why* — 21 numbered chapters (00–20) plus 9 case studies (`03a`, `05b`, …), platform-agnostic. Start at `guide/_contents.md`. |
-| `guide/examples/` | Worked end-to-end examples (A/B/C/D/E series), catalogued in chapter 20. |
+| `guide/examples/` | Worked end-to-end examples (A/B/C/D/E series), catalogued in chapter 20. `B21-offsite-backup/` holds one project's own files, filled in. |
 | `platforms/` | The *how*, per OS — macOS, Linux, Windows, Raspberry Pi, Cloud. |
 | `skeleton/` | Starter files users copy. Indexed by `skeleton/README.md`. |
 | `scripts/` | `grep-guard.sh` — the leak guard (`--self-test` proves it); `pre-commit.hook` — runs it before every commit; `test_pre_commit_hook.py` — proves the hook works from a git working copy and with `commit -a`; `test_bootstrap.py` — runs `bootstrap.sh` whole on a throwaway home folder (its directory answer: `~`, relative); `check-guide-links.py` — links, labels, chapter names and reading order; `check-rules-templates.py` — keeps the rules templates numbered like chapter 03 and rule 13 equal to the peer-messaging standard's block. |

@@ -276,6 +276,7 @@ bootstrap.sh    # Tier-2 onboarding (creates YOUR repo; --help for options)
 4. `guide/03-governance-rules.md` — the rules that make handing ops to an AI safe.
 5. Skim `guide/04`–`19` for the pieces you'll use (`guide/_contents.md` is the one-line index).
 6. `guide/20-example-projects.md` — worked, end-to-end examples of owning install + maintenance.
+   `guide/examples/B21-offsite-backup/` is one project's own files, filled in.
 7. Your platform spoke, then a setup tier above.
 
 ## A note on safety & sharing

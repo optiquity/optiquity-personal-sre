@@ -6,6 +6,7 @@ Two files to copy into your own repo, plus the one rule that makes them stick.
 |---|---|---|
 | [`RULES.md`](RULES.md) | **Whether / when / where / who** — the binding practice | At the lifecycle moments your rules file names |
 | [`TEMPLATE.md`](TEMPLATE.md) | **How to write each section** | Whenever writing or appending to one |
+| [A filled example](https://github.com/optiquity/optiquity-personal-sre/tree/main/guide/examples/B21-offsite-backup) | A real project's postmortem, in the framework's repo | Before your first one |
 
 Explained in **[04 · Structure](../../guide/04-structure.md)**; the governing principle is in
 **[03 · Governance](../../guide/03-governance-rules.md)**.

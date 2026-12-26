@@ -10,6 +10,10 @@ in **your own** repo.
 
 Each example lives in its own doc under [`examples/`](examples/). This page is the catalog.
 
+**To see how a project is run, not only what it built,** open
+[one complete project folder](examples/B21-offsite-backup/README.md): design, status file, postmortem, the
+owner's steps and test results, all filled in.
+
 **About the IDs.** Each is a category letter plus one running number across the whole catalogue
 (A1, A3, B4 … E19), so an ID never changes when an example is added elsewhere. **A2 and D8 were
 planned and never published.** Their numbers stay unused rather than being reassigned, because a

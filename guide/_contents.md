@@ -37,6 +37,9 @@ including the ready-to-run **monitoring module** — in [`../skeleton/`](../skel
 | 19 | [Public/shared repos](19-sharing.md) | Publishing a scrubbed framework: derive-don't-copy + the grep-guard. |
 | 20 | [Example projects](20-example-projects.md) | A catalog of worked, end-to-end examples of the operator owning install + maintenance. |
 
+**One project's own files, filled in** — [`examples/B21-offsite-backup/`](examples/B21-offsite-backup/README.md):
+design, status file, postmortem, the owner's steps, test results.
+
 **Worked examples** — [`examples/`](examples/), catalogued in [20](20-example-projects.md): the
 A/B/C/D/E series, each an end-to-end project the operator owns. Several ship starter files in
 [`../skeleton/`](../skeleton/) — notably **[E16 · Fleet health, alerting, and the update digest](examples/E16-fleet-health-and-alerting.md)**,

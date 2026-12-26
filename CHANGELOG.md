@@ -3,6 +3,18 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-26 — one complete project, filled in
+
+New: `guide/examples/B21-offsite-backup/`, the files one real project left behind: design, status file, postmortem,
+the owner's step-by-step list and test results, with the registry row and a page on how they connect. Until now the
+framework had only blank templates and stories about projects. The project is the off-site backup of `B21`, shortened,
+with roles for names and days for dates. It keeps the mistakes, among them a guard that was designed, never built, and
+not missed for eleven weeks, and it says *not recorded* where a reason was never written down. Three corrections in
+`B21`: the backup has come through a system update and restart of the NAS; two alerts were never proven by an email;
+and the one-time comparison of every file by checksum is still to come. In `guide/17d-case-six-test-rounds.md`, the
+fast tests ran on another machine, not on a laptop. Nothing to re-check in your own repo; compare your first project's
+files with these.
+
 ## 2026-12-25 — the rules: principle 19, a reason for each, and the habits a new repo was missing
 
 `guide/03-governance-rules.md`, both rules templates and their check. A new repo's operator never saw the working

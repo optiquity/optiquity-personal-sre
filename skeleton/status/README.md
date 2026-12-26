@@ -12,6 +12,7 @@ Opening a project produces all three.
 |---|---|
 | [`RULES.md`](RULES.md) | **Whether, when, where and who** — read when a project opens, and when a session starts or resumes |
 | [`TEMPLATE.md`](TEMPLATE.md) | The blank status file. Copy it to `docs/<project>/STATUS.md` |
+| [A filled example](https://github.com/optiquity/optiquity-personal-sre/tree/main/guide/examples/B21-offsite-backup) | A real project's status file, in the framework's repo |
 
 **Opening a new project** — the order its design, postmortem, status file and registry row are written
 and landed in: [`../sessions/STARTING.md`](../sessions/STARTING.md) part C. It applies with one session
