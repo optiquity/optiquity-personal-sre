@@ -58,7 +58,8 @@ mutation (creating/editing/merging a PR or issue, creating a repo). Read-only qu
 **One approval can cover a whole landing**: stage, commit, fetch, rebase onto the remote's main, run the
 checks, push without force. The request has to say so and name what is being landed. It never covers a
 force-push, or a further change that wasn't listed with the request (principle 5). Asking again at each of
-those steps teaches the human to approve without reading.
+those steps teaches the human to approve without reading. **The commit message says who approved it,** because the *yes*
+itself stays in the chat.
 
 **Why:** version control is your audit log and your source of truth. Silent commits erode
 both. Gating *staging* too means the human sees exactly what will enter history before it

@@ -21,7 +21,8 @@ Three ideas do all the work:
 
 1. **Infrastructure as a tracked conversation.** You state intent in plain language; the operator
    proposes, you approve, it acts, it verifies. The **git history and the rules file are the
-   audit log** — what changed, when, why, and who approved it.
+   audit log** — what changed in the repo, when and why, and who approved it if the commit
+   message says so.
 2. **Reads are free; changes are gated.** The friction is *asymmetric on purpose*: the operator
    reads, drafts, and investigates with zero friction, but **stops for your approval before
    anything material or outward-facing** (a commit, a push, a deploy, a delete, applying config,

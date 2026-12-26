@@ -1,5 +1,8 @@
 # One complete project: the off-site backup
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../../../README.md).*
+
 **This is a project folder as this framework leaves it behind, filled in.** The templates in
 [`skeleton/`](../../../skeleton/README.md) show the questions; these files show answers. The project is the one in
 [B21 · An off-site backup to cold object storage](../B21-offsite-backup-to-cold-storage.md), which explains how the

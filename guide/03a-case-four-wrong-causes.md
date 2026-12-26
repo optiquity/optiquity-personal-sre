@@ -1,5 +1,8 @@
 # 03a · Case study — four causes, all wrong
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [03 · Governance](03-governance-rules.md). Generalised from a
 > real incident, with the detail kept deliberately.
 >
@@ -205,5 +208,7 @@ happen without the failure?"* One question, free, and it killed a confident wron
 uncorrectable reads, and here are six crashes within ninety seconds of one" is.
 
 ---
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [03b · Case study — auditing damage: absence is only half the question](03b-case-absence-and-overwrite.md).

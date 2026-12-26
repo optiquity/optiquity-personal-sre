@@ -18,6 +18,25 @@ Both are **notify-only**: they surface work and raise alarms, they never change 
 what makes it safe to run them unattended (see [Rule 10](03-governance-rules.md) — reads are free,
 and [Rule 1](03-governance-rules.md) — anything that *changes* a node still comes back to you).
 
+**In this chapter**
+
+- **What to check:** [Check function, not reachability](#check-function-not-reachability) · [Liveness is not
+  completion](#liveness-is-not-completion) · [A probe that could not answer has not told you
+  anything](#a-probe-that-could-not-answer-has-not-told-you-anything) · [Some things a central checker cannot
+  see](#some-things-a-central-checker-cannot-see) · [The services that survive are the ones that mislead
+  you](#the-services-that-survive-are-the-ones-that-mislead-you)
+- **The alarm:** [Alert out-of-band from what you're watching](#alert-out-of-band-from-what-youre-watching) · [Alerts
+  a human will actually read](#alerts-a-human-will-actually-read) · [Prove the alert
+  path](#prove-the-alert-path--an-induced-failure-not-a-green-page) · [Syntax-checked is not
+  correct](#syntax-checked-is-not-correct--test-the-branch-that-sends)
+- **Updates and settings:** [Updates: automate the noticing, not the
+  upgrading](#updates-automate-the-noticing-not-the-upgrading) · [Settings the platform
+  owns](#settings-the-platform-owns)
+- **Around it:** [A dashboard is not a monitor](#a-dashboard-is-not-a-monitor) · [Background work has a window, and
+  the window is not the schedule](#background-work-has-a-window-and-the-window-is-not-the-schedule) · [Scaffolding
+  should retire itself](#scaffolding-should-retire-itself) · [A backup you have not restored is a
+  hypothesis](#a-backup-you-have-not-restored-is-a-hypothesis) · [What to run](#what-to-run)
+
 ## Check function, not reachability
 
 A ping proves a box answers. It does not prove the app behind it works. The failure that actually

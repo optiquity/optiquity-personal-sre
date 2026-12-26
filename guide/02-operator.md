@@ -190,7 +190,8 @@ The payoff of the operator model:
 - **Safety** — the asymmetric friction means speed never costs you a consequential mistake made
   without review.
 - **Legibility** — because the operator works through tracked files and gated changes, the git
-  history *is* the audit log: what changed, when, why, and who approved it.
+  history *is* the audit log: what changed in the repo, when and why. Have the operator write who approved it into
+  the commit message, since the *yes* itself stays in your chat. Commands run on a machine are not in that log.
 
 Next: [03 · Governance](03-governance-rules.md) — the rules that define exactly where the
 operator must pause, which is what makes everything above safe.

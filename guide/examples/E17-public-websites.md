@@ -566,7 +566,7 @@ documentation bug with an operational blast radius.
 | 8 | Approve each public hostname, by name | you | — | — |
 | 9 | Add the public checks. They are **red** until step 10 | AI | red now, green after | *not recorded* |
 | 10 | Switch the nameservers | you | the registry first, then public resolvers | take the site out of the tunnel, which works at once ([rule 17](../03-governance-rules.md)); then switch back, which takes minutes to hours. *Switching back was done once, on another site* |
-| 11 | Visit the site from outside, on a phone for instance, and look for that visit in each tool that counts them | you visit, AI looks | the visit is there. *Two of three tools showed it; the third was never confirmed* | — |
+| 11 | Visit the site from outside, on a phone for instance, and look for that visit in each tool that counts them | you visit, AI looks; a tool that only you can sign in to, you look | the visit is there. *In two tools the same evening, in the third eight days later* | — |
 
 - **Publish privately before you monitor.** The plan had it the other way round. But a check of the site's real
   content would have been red with no pages there, or would have passed on a placeholder. Nothing was public until the

@@ -1,5 +1,8 @@
 # 05b · Case study — the status command that could not see the failure
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [05 · chezmoi](05-chezmoi.md). Generalised from a real fleet,
 > with the detail kept deliberately.
 >
@@ -134,5 +137,7 @@ instrument said it was fine. ⚠ **That is the expensive kind of failure**, beca
 moment at which anyone is prompted to look.
 
 ---
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [06 · Secrets](06-secrets.md).

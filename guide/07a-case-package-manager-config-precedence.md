@@ -1,5 +1,8 @@
 # 07a · Case study — the fix that installed its own outage
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [07 · Tools and requirements](07-tools-requirements.md). Generalised
 > from a real fleet.
 >
@@ -144,5 +147,7 @@ several hours while the scheduled job — the thing the change existed to protec
 the old binary.
 
 ---
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [08 · Networking](08-networking.md).

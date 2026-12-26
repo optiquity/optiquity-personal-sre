@@ -18,22 +18,84 @@ adapt: a governance model, a repo structure, a config-management flow, a permiss
 the glue (networking, secrets, MCP, skills) that ties them together. You bring the accounts and
 machines; the framework gives you the operating system for running them.
 
+*Three words used throughout: **dotfiles** are your programs' settings files; an **AI coding CLI** is an AI assistant
+you talk to in a terminal, such as Claude Code; **MCP** is a common way to connect such an assistant to other
+programs.*
+
 ## How does a Personal SRE work?
 
-Using a chat in the Claude Code CLI or a similar system, your customized private repo that you
-bootstrap from this one will help install foundational open source software to help maintain 
-and monitor the health of a single machine or a whole fleet of different machines over a
-network or the Internet. It will handle app updates, system health monitoring, system
-optimization, agentic workflows, and more all while maintaining privacy and security of your
-secrets and keys. While you do have to give your **Personal SRE** advanced permissions for
-many features, there are rules and checks in place that require it to ask you for the final go
-ahead when making big or sensitive changes. Ultimately, you decide how much control you want to
-give it. You may want to start conservatively, but after a while you'll find it quite safe to
-allow it to do more.
+Using a chat in the Claude Code CLI or a similar system, your customized private repo that you bootstrap from this one
+will help install foundational open source software to help maintain and monitor the health of a single machine or a
+whole fleet of different machines over a network or the Internet. It will handle app updates, system health
+monitoring, system optimization, agentic workflows, and more. Your secrets and keys stay out of the repo. But whatever
+the assistant reads goes to its provider, the company that runs it, unless you run the AI on your own computer ([what
+that means](guide/06-secrets.md#what-the-assistants-provider-sees)). While you do have to give your **Personal SRE**
+advanced permissions for many features, there are rules and checks in place that require it to ask you for the final
+go ahead when making big or sensitive changes. Ultimately, you decide how much control you want to give it. You may
+want to start conservatively, but after a while you'll find it quite safe to allow it to do more.
 
 > **Status:** the concepts (the guide), the starter files (the skeleton), and the platform maps
 > are complete for macOS, partial for Windows, Linux and Raspberry Pi, a stub for Cloud — and grow over time.
 > See the maturity banners in `platforms/`.
+
+## Who it's for
+
+- You have a computer or several, with services and settings you want *managed*, not just accumulated.
+- You use an AI coding CLI and want it to *do ops work* — but only under rules you control.
+- You want the whole thing reproducible, auditable, and recoverable.
+
+You don't need a company, a cloud account, or an SRE background. **A single laptop is a valid
+start**; the model scales to many nodes without changing shape.
+
+**Reading this for a company?** [`FOR-COMPANIES.md`](FOR-COMPANIES.md) says what carries over, and what a team would
+have to add.
+
+## See it work
+
+Three things to try on a Mac or a Linux computer, from a copy of this repo. They need git and Python 3. The first two
+change nothing; the third makes one folder. **On a phone?** Read a story instead: the links are below.
+
+```sh
+git clone https://github.com/optiquity/optiquity-personal-sre.git && cd optiquity-personal-sre
+```
+
+**1. The guard that keeps private details out of a public repo.** It plants leaks of 17 kinds, several ways each, and
+has to catch every one. About 20 seconds.
+
+```sh
+bash scripts/grep-guard.sh --self-test
+```
+```
+grep-guard self-test: ALL 66 PASS
+```
+
+**2. Monitoring that has been seen to fail.** It breaks copies of two of the health tools in 32 ways, one at a time,
+and shows that the tests notice each. About a minute.
+
+```sh
+python3 skeleton/monitoring/tests/test_tools.py --mutants
+```
+```
+  caught      an empty source read as all backed up  (backup-compare, …)
+  …
+32 planted defects, 0 survived
+```
+
+**3. The repo you would start with:** the rules your assistant follows, a project list and the first steps. A few
+seconds. It makes one folder on your computer and nothing on GitHub, and you can delete the folder afterwards. If a
+tool it needs later is missing, such as chezmoi, it says so and may offer to install it. Press Enter for *no*: the
+folder is made anyway.
+
+```sh
+git init -q ~/try-personal-sre
+./bootstrap.sh --no-create-repo --dir ~/try-personal-sre --repo-name try-personal-sre --role workstation --git-user you
+```
+
+Then open `~/try-personal-sre/CLAUDE.md`. Those are the rules, each with its reason.
+
+**Rather read a story first?** [Four causes, all wrong](guide/03a-case-four-wrong-causes.md) shows what the rules
+stopped on a bad day, and what they didn't. [One complete project](guide/examples/B21-offsite-backup/README.md) shows
+a whole one, mistakes included.
 
 ## ▶ Start here
 
@@ -74,16 +136,6 @@ You clone this framework as a reference. Everything *you* do — dotfiles, confi
 status — lives in **your own private repo**, created for you by `bootstrap.sh` (or the AI-setup
 path). If you're ever editing a file inside *this* repo, it belongs in yours instead. Details:
 `guide/01-concepts.md` and [`GETTING-STARTED.md`](GETTING-STARTED.md).
-
-## Who it's for
-
-- You have more than a handful of machines/services/dotfiles and want them *managed*, not just
-  accumulated.
-- You use an AI coding CLI and want it to *do ops work* — but only under rules you control.
-- You want the whole thing reproducible, auditable, and recoverable.
-
-You don't need a company, a cloud account, or an SRE background. **A single laptop is a valid
-start**; the model scales to many nodes without changing shape.
 
 ## The 60-second model
 
@@ -265,6 +317,8 @@ issue-tracking/ # GitHub Issues, one standard for every repo: rules, four issue 
 scripts/        # grep-guard (the never-leak backstop) + pre-commit hook · check-guide-links.py · check-rules-templates.py
 CHANGELOG.md    # what changed, newest first — what to re-check in your own repo
 GETTING-STARTED.md # ▶ the front door: intro + requirements + step-by-step
+FOR-COMPANIES.md # what carries over to a team, and what is missing
+SECURITY.md     # how to report a weakness or a leaked detail, privately
 bootstrap.sh    # Tier-2 onboarding (creates YOUR repo; --help for options)
 ```
 
@@ -286,6 +340,15 @@ The framework's own disciplines are load-bearing: **zero secrets in git**
 (`guide/19-sharing.md`), enforced by the `scripts/grep-guard.sh` (pre-commit + CI). If you publish
 your own generalized version, use the same guard: derive-don't-copy, and let a fail-closed
 scanner be the backstop.
+
+## Found a mistake, or a problem?
+
+- **Something wrong, unclear or out of date:** [open an
+  issue](https://github.com/optiquity/optiquity-personal-sre/issues). Say which page, and what you expected.
+- **A weakness in a starter file, or a private detail that shouldn't be here:** report it privately, as
+  [`SECURITY.md`](SECURITY.md) says. Please don't open an issue for it.
+
+One person maintains this, with an AI assistant. Every report is read; no answer time is promised.
 
 ## License
 

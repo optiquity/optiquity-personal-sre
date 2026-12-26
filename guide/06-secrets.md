@@ -299,6 +299,20 @@ tiny — the worst it can do is *read* a secret it was already entitled to.
 A concrete example skill using this pattern ships in the skeleton
 ([12 · Agents & skills](12-agents-skills.md)).
 
+## What the assistant's provider sees
+
+Keeping secrets out of git doesn't keep them from the assistant. **Whatever it reads goes to its provider:** files,
+the output of commands, error messages. So:
+
+- **Don't have it print secrets.** Ask a program whether a key works, or whether two values are equal, not what the
+  value is. Many *show the settings* commands print passwords with the rest.
+- **Deny it the folders that hold them** ([10 · Permissions](10-permissions.md)). The presets block a few common file
+  names, under the current folder only. Add yours, for example `Read(~/.ssh/**)` in Claude Code. Then test it with a
+  dummy file, once with the file tool and once with `cat`: a rule for one may not cover the other.
+- **Know your provider's terms:** how long it keeps what it receives, and whether it trains on it.
+
+If a secret does end up in a conversation, replace it, as you would one that reached git.
+
 ## Verifying the discipline holds
 
 Trust, but verify — make "no secrets in git" checkable, not assumed:

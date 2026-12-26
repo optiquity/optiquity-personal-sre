@@ -1,5 +1,8 @@
 # 17c · Case study — the health check that stopped the media server
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [17 · Monitoring](17-monitoring.md), alongside
 > [17a](17a-case-monitoring-the-proxy.md) and [17b](17b-case-loud-into-the-void.md). Generalised from a
 > real fleet.
@@ -129,6 +132,8 @@ installer is now tested whole, the way its user runs it.
 > ⚠ **An alert is proven by what the person reads**, not by the row turning red.
 
 ---
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [17d · Case study — six test rounds before go-live](17d-case-six-test-rounds.md), then
 [18 · Setup](18-setup.md).

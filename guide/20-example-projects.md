@@ -1,5 +1,8 @@
 # 20 · Example projects
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 Worked, end-to-end examples of the personal-SRE operator **owning a tool or service across its
 whole lifecycle — install *and* maintenance**, not just a one-time setup. Each shows the same
 loop: bring it up under governance, track it as a project, and keep it current deliberately.

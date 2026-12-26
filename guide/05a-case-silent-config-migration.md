@@ -1,5 +1,8 @@
 # 05a · Case study — the config migration that hid for 26 hours
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [05 · chezmoi](05-chezmoi.md). Generalised from a real incident,
 > with the detail kept deliberately.
 >
@@ -184,5 +187,7 @@ carries the incident's timestamp is the actual signal.**
 original — here, a config entry that would have made operations fail outright.
 
 ---
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [05b · Case study — the status command that could not see the failure](05b-case-sync-status-is-not-sync.md).

@@ -14,7 +14,7 @@ Ties [06 · Secrets](../06-secrets.md) + [12 · Agents & skills](../12-agents-sk
 ## The scenario
 
 You want the operator to act on a web service that has **no usable API** — read something, or
-perform an action only the web UI supports — **without ever exposing a credential** and **without
+perform an action only the web UI supports — **without writing a credential down anywhere** and **without
 a bespoke scraper**. The clean way: compose two capabilities you already trust:
 
 1. a **read-only vault helper** that fetches a credential just-in-time, and
@@ -54,6 +54,11 @@ and that **only ever reads** — never writes, edits, or deletes the vault:
 
 Read-only-ness is deliberate: automation *reads* credentials it's already entitled to; you manage
 the vault yourself. Worst case, its blast radius is a read.
+
+⚠ **As written, the assistant sees the value, and so does its provider** ([what that
+means](../06-secrets.md#what-the-assistants-provider-sees)). It suits a password you could replace tomorrow. Better,
+where your tools allow it: a helper that passes the value from the vault straight to the program that needs it and
+prints only *done* or *failed*.
 
 ### 2. The login-automation skill (composition)
 

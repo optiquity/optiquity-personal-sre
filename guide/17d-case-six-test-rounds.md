@@ -1,5 +1,8 @@
 # 17d · Case study — six test rounds before go-live, and what each one caught
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [17 · Monitoring](17-monitoring.md), and the testing half of
 > [B21 · An off-site backup to cold object storage](examples/B21-offsite-backup-to-cold-storage.md).
 > Generalised from a real fleet.
@@ -128,5 +131,7 @@ from round 1 alone would have left most video files unverified, behind a status 
 
 *Generalised from the source fleet's record: the backup's postmortem and test results, the six rounds before
 go-live, and the fixes after it.*
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [18 · Setup](18-setup.md).

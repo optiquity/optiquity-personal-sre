@@ -1,5 +1,8 @@
 # 17b · Case study — it failed loudly, for six days, into a file nobody reads
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [17 · Monitoring](17-monitoring.md), and a companion to
 > [17a · Six green checks over one broken system](17a-case-monitoring-the-proxy.md).
 > Generalised from a real fleet.
@@ -135,5 +138,7 @@ damage was zero, and only the second of those was ever visible.** A backup gap i
 up until the moment it is the only thing that matters.
 
 ---
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [17c · Case study — the health check that stopped the media server](17c-case-the-check-that-stopped-the-server.md).

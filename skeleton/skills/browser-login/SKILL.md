@@ -12,7 +12,7 @@ metadata:
 
 A generic example (guide/12-agents-skills.md) of the highest-value skill shape: **compose**
 a browser-automation capability + the `vault-read` skill to operate a service that has no API —
-without a bespoke scraper, and without ever exposing a credential. **Teaching example: no real
+without a bespoke scraper, and without writing a credential down anywhere. **Teaching example: no real
 site, account, or credentials.**
 
 ## When to use
@@ -30,6 +30,11 @@ import feature) for *creating* data; use this for read/update/delete that only t
    skill (`vault "<Entry>" username`, `vault "<Entry>"`, and `vault "<Entry>" totp` if 2FA);
    fill directly, submit.
 3. On success, save the session state and reuse it on later runs to skip re-login.
+
+⚠ **As written, the assistant sees the value, and so does its provider** ([what that
+means](https://github.com/optiquity/optiquity-personal-sre/blob/main/guide/06-secrets.md#what-the-assistants-provider-sees)).
+It suits a password you could replace tomorrow. Better, where your tools allow it: a helper that passes the value from
+the vault straight to the program that needs it and prints only *done* or *failed*.
 
 ## CRUD, carefully
 

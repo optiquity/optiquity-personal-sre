@@ -37,6 +37,8 @@ including the ready-to-run **monitoring module** — in [`../skeleton/`](../skel
 | 19 | [Public/shared repos](19-sharing.md) | Publishing a scrubbed framework: derive-don't-copy + the grep-guard. |
 | 20 | [Example projects](20-example-projects.md) | A catalog of worked, end-to-end examples of the operator owning install + maintenance. |
 
+**For a company:** [`FOR-COMPANIES.md`](../FOR-COMPANIES.md) — what carries over, and what a team would have to add.
+
 **One project's own files, filled in** — [`examples/B21-offsite-backup/`](examples/B21-offsite-backup/README.md):
 design, status file, postmortem, the owner's steps, test results.
 

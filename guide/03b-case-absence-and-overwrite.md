@@ -1,5 +1,8 @@
 # 03b · Case study — auditing damage: absence is only half the question
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [03 · Governance rules](03-governance-rules.md), and a companion to
 > [03a · Four wrong causes](03a-case-four-wrong-causes.md). Generalised from a real fleet.
 >
@@ -127,5 +130,7 @@ result whether or not an overwrite existed**, and the only reason anyone knows t
 that a human asked a better question than the tool had been pointed at.
 
 ---
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [04 · Structure](04-structure.md).

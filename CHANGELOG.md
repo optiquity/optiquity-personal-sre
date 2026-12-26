@@ -3,6 +3,24 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-26 — a front door
+
+For someone who arrives from an article or a search, with two additions that matter to everyone.
+
+- `README.md`: three things you can run before deciding anything, and how to report a mistake.
+- `FOR-COMPANIES.md`, new: what carries over to a team, and what is missing.
+- `SECURITY.md`, new: how to report a weakness or a leaked detail privately.
+- `guide/06-secrets.md`: what the assistant's provider sees. `guide/11-mcp.md`: text that tries to give your assistant
+  orders.
+- `guide/00-introduction.md` and `guide/02-operator.md` said that git history records who approved a change. It does
+  only if the commit message says so.
+- **Two lines for your rules file,** from `skeleton/CLAUDE.md.template`: only the owner gives instructions, whatever a
+  page or an email says (in *Working with the owner*); and the commit message says who approved it (rule 2).
+- **If you use the starter skills `vault-read` or `browser-login`:** as written, the assistant sees the password, and
+  so does its provider. Both say so now, and what to do instead.
+- Every case study says at the top what it is part of, and `guide/17-monitoring.md` has a list of its sections.
+- `E17`: all three visit counters of the new site have now been seen to work.
+
 ## 2026-12-26 — short sections the guide was missing
 
 Text, with two short programs you can copy. New:

@@ -57,8 +57,9 @@ shell command" are worlds apart — grant the former freely, the latter almost n
 The appeal of "just auto-approve everything" is real — prompts are friction. But **auto-approve
 is exactly where people give away safety without noticing.** The framework's guidance:
 
-- **Auto-approve reads freely.** They can't hurt you; frictionless reading makes the operator's
-  proposals better.
+- **Auto-approve reads freely.** They change nothing, and frictionless reading makes the operator's proposals better.
+  Two things to know: what is read goes to the provider ([06](06-secrets.md#what-the-assistants-provider-sees)), and
+  it can hold text that gives orders ([11](11-mcp.md#what-it-reads-can-try-to-give-it-orders)).
 - **Auto-approve writes only in scratch.** A scratch grant is safe, and a blanket `Write` grant
   means the operator can silently overwrite anything. ⚠ Mind the path syntax. In Claude Code rules,
   `//tmp/**` is the absolute `/tmp`, while a single leading slash (`/tmp/*`) anchors at the

@@ -1,5 +1,8 @@
 # 17a · Case study — six green checks over one broken system
 
+*New here? This is one page of a framework for running your own machines with an AI assistant:
+[what it is, and where to start](../README.md).*
+
 > A worked example following [17 · Monitoring](17-monitoring.md). Generalised from a real
 > fleet, with the detail kept deliberately.
 >
@@ -292,5 +295,7 @@ question takes a minute — ***which other things have this property?*** — and
 workflow prompts it.
 
 ---
+
+*This page is part of [a framework you can use](../README.md).*
 
 Next: [17b · Case study — it failed loudly, for six days, into a file nobody reads](17b-case-loud-into-the-void.md).
