@@ -54,7 +54,7 @@ project starts the same way).
    Anything else you found — an out-of-date status file, a question for the operator — comes after those two
    lines.
 6. **End the message with the line to paste, on a line of its own, with nothing after it:** one short sentence —
-   *paste this to name the session; any name no open session uses is fine* — then `/rename <machine>-<project>`
+   *paste this to name the session; any name no open session uses is fine, in letters, digits and `. _ -`* — then `/rename <machine>-<project>`
    (for `all`: `/rename <machine>-all`) alone in a code block, so it copies cleanly. ⚠ **Never inside a list or
    before other text:** in the source fleet the line was given as one bullet among several, and the operator
    missed it. The operator renames **before** you take any lock, because a lock records your name.

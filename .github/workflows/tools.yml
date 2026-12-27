@@ -31,6 +31,8 @@ jobs:
         run: RELAY_FLEET_MAIL=$PWD/skeleton/monitoring/fleet-mail python3 skeleton/monitoring/gatus-mail-relay --self-test
       - name: Session tools — session-projects and session-server refuse what they must (real git, a stand-in claude), each planted defect caught
         run: python3 skeleton/sessions/tests/test_session_tools.py </dev/null && python3 skeleton/sessions/tests/test_session_tools.py --mutants </dev/null
+      - name: Lock helper — session-lock takes, refuses and races as it says (real git, a stand-in host), each planted defect caught
+        run: python3 skeleton/sessions/tests/test_session_lock.py </dev/null && python3 skeleton/sessions/tests/test_session_lock.py --mutants </dev/null
       - name: Pre-commit hook — from a git working copy and with commit -a (real git, installed as documented)
         run: python3 scripts/test_pre_commit_hook.py </dev/null
       - name: bootstrap.sh — the directory answer, and the repo it leaves (secrets ignored, only home/ applied), run whole

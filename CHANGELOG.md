@@ -3,6 +3,13 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-27 — the lock helper is here: `session-lock`
+
+`skeleton/sessions/` described a helper that stops two AI sessions from changing one machine at once, and left you to build
+it. Now it is there, with a starter for the page it reads (`locks-README.md.template`) and its tests. **If you built your
+own from the description,** nothing has to change; compare the refusals, and the test that each second lock needs a yes
+from everyone who holds one. ⚠ Keep the locks in a private repo.
+
 ## 2026-12-27 — a one-way mirror: two more lessons
 
 `guide/14-automation.md`, *A one-way mirror into another service*, text only: when the target overrules a value, look for

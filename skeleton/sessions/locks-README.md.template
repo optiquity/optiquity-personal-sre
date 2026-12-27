@@ -1,0 +1,47 @@
+# locks/ - who is changing what, right now
+
+A file in this folder, on the remote's `main`, means that a change to a machine or an outside service is under way. Only
+`session-lock` writes here. Keep this repo private: the files, and their history, say who changed what and when.
+
+## What can be locked
+
+One short name for each machine and each outside service that sessions change, and one place where it is written, so that
+nothing can be locked under two names. `test` is for trying the tool.
+
+```lockable
+# one line each: lowercase letters and digits, single dashes. For example:
+# nas               # the storage box
+# mail-service      # the account that sends the alerts
+test                # nothing real: for tests
+```
+
+The word that stands for the operator in `--permitted-by`:
+
+operator: owner
+
+## A lock file
+
+`<name>--<project>.md`: a name from the list, and the project whose part of it is being changed, or `ALL`. It holds: who has
+the lock (the session's name, its own project, its conversation ID), where (the computer's name, the process number), what
+is being changed, when it was taken and until about when, who said yes to a second lock, and whose lock it took over.
+Nobody edits one by hand. If one can't be read, repair or remove it with an ordinary commit, with the operator's yes.
+
+## The rules
+
+1. **Lock a change, never a look.** From just before its first step until it is checked, not for a project's whole life.
+   If you only read something that is locked, it may be half changed.
+2. **`ALL` is the default:** it says how much of the resource the change reaches, not who owns it.
+3. **A second lock on a resource needs a yes** from everyone who holds one there, or from the operator, given as
+   `--permitted-by`. It is a yes to sharing the lock. The change still needs its own approval.
+4. **Release it when the change is checked,** and before your session ends.
+5. **Look for locks in your own name** when you start, resume, or have been summarised: `session-lock mine --holder <name>`.
+6. **Is a lock left behind?** Ask its holder. If it answers, its answer counts. If it is offline or silent, ask the
+   operator. Only a holder that is gone for certain leaves a stale lock. *Can't tell* never means *stale*.
+7. **Taking one over:** the change may be half done. Read what the lock says, look at the resource without changing it,
+   and put both in your question to the operator. If your own lock was taken over, you have lost it: stop, and say so.
+8. **The remote doesn't answer:** no lock can be taken or seen, so a change waits, or goes ahead only on the operator's word.
+9. **Several at once:** name them in one command. If one is refused, the others are released again.
+10. **What the operator does by hand** is locked by the session that prepared it, before the operator starts.
+11. **Scheduled jobs don't look at locks.** Pause one that would get in the way, with approval. A commit that your config
+    manager applies to machines is a change to those machines too: look at their locks before you land it.
+12. **Name the lock in the question.** Each request for a change says `Lock: <name>`, or `Lock: none, only reading`.

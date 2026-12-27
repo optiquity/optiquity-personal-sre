@@ -136,7 +136,8 @@ were weighed: a cloud key-value store with create-only writes (atomic, but every
 credentials and it is a second record outside the repo), and hidden git refs (atomic and quiet, but
 invisible on the host's web page and gone from history).
 
-What makes a folder of files safe is **one writer**: a helper that builds a single-file commit on top of
+What makes a folder of files safe is **one writer**: a helper ([`session-lock`](../skeleton/sessions/session-lock)) that
+builds a single-file commit on top of
 the remote's main and pushes without force, so two sessions racing for one lock cannot both win. Because
 it can change nothing else, you can give lock commits a standing approval while every other commit still
 waits for yours.

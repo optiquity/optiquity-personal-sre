@@ -1,0 +1,586 @@
+#!/usr/bin/env python3
+"""session-lock — say that you are changing a machine or an outside service, so that no other session does.
+
+Part of skeleton/sessions. A lock is one small file, locks/<resource>--<project>.md, on your remote's main. If the
+file exists, that change is under way. What the tool does and refuses, and why: BUILD-LOCK-HELPER.md. The rules your
+sessions follow, and the names that can be locked, are in your repo's own locks/README.md (a starter is beside this
+file: locks-README.md.template).
+
+⚠ KEEP LOCKS IN A PRIVATE REPO. Each one records the session's name and conversation ID, the computer's name, a process
+number and what is being changed, and git keeps every one of them for good.
+
+  session-lock take RESOURCE[,RESOURCE...] [--project P] --holder NAME --changing TEXT
+               [--expected-end T] [--permitted-by TEXT] [--for PROJECT]
+  session-lock release RESOURCE[,RESOURCE...] [--project P] --holder NAME
+  session-lock takeover RESOURCE [--project P] --holder NAME --from OLD_HOLDER --reason TEXT --changing TEXT
+               [--expected-end T] [--permitted-by TEXT] [--for PROJECT]
+  session-lock list [RESOURCE[,...]]    every lock, how old it is and, on this computer, whether its session still runs
+  session-lock mine --holder NAME       the locks held in this name on this computer
+  session-lock names                    what can be locked
+
+--holder is your session's name: letters, digits, and . _ - only, and no two sessions on one computer with the same one.
+--project says how much of the resource the change reaches: a project's name (a folder under docs/), or ALL (the
+default). --for names the project you work on, if the tool can't tell from the folder you are in.
+
+HOW ONE FILE CAN BE A LOCK. The tool never touches your folders. It keeps a bare copy of the repo of its own, fetches
+the remote's main into it, builds one commit on top, checks that this commit changes exactly one lock file, and pushes
+it without force. The remote accepts such a push only if main hasn't moved since the fetch. So when two sessions want
+one lock, one push goes in; the other is refused, looks again, and finds the lock taken.
+
+Run it anywhere in your repo, or set SESSION_REPO to its main folder. The remote's branch must be `main`. The tool's own
+copy of the repo is in ~/.cache/session-lock/.
+Exit: 0 done · 1 refused · 2 usage · 3 the remote didn't answer or kept moving (don't count on a lock) · 4 the tool's
+check of its own commit failed (nothing was pushed).
+Environment: SESSION_LOCK_REMOTE (default: the repo's origin) · SESSION_LOCK_TIMEOUT (seconds for each git command,
+default 60) · SESSION_LOCK_CACHE (its bare copy). For tests only: SESSION_LOCK_TEST_BARRIER, SESSION_LOCK_RUNS_ON.
+"""
+import argparse
+import datetime
+import fcntl
+import hashlib
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+BRANCH, README, PROJECTS = "main", "locks/README.md", "docs"
+TRACK = "refs/session-lock/main"                 # the remote's main as last fetched, in the tool's own copy
+MARKER = os.path.join(".claude", "session-project")          # written by /project (project/SKILL.md)
+TIMEOUT = float(os.environ.get("SESSION_LOCK_TIMEOUT", "60"))
+ATTEMPTS = 5
+FIELDS = ("resource", "project", "holder", "holder-project", "session-id", "runs-on", "process", "taken", "expected-end",
+          "changing", "permitted-by", "took-over-from")
+RESOURCE_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")        # no "--": that separates the two halves of a file name
+PROJECT_RE = re.compile(r"^(?!.*--)[A-Za-z0-9][A-Za-z0-9._-]*$")
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+REMOTE = CACHE = ""                              # set by main()
+AS_YOU = {}                                      # your repo's own name, address and ssh command, for the tool's copy
+
+
+class Refused(Exception):
+    """The answer is no: exit 1."""
+
+
+class NoAnswer(Exception):
+    """The remote did not answer, so nothing is known: exit 3."""
+
+
+class SelfCheck(Exception):
+    """The commit is not the one meant: exit 4."""
+
+
+# ── git, in the tool's own bare copy ──────────────────────────────────────────────────────────────
+def git(*args, stdin=None, env=None, check=True):
+    full = dict(os.environ, GIT_DIR=CACHE, GIT_TERMINAL_PROMPT="0", **AS_YOU, **(env or {}))
+    try:
+        p = subprocess.run(["git", *args], input=stdin, capture_output=True, encoding="utf-8", errors="replace", env=full,
+                           timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise NoAnswer(f"git {args[0]} did not finish within {TIMEOUT:g} s (SESSION_LOCK_TIMEOUT)")
+    if check and p.returncode:
+        raise NoAnswer(f"git {args[0]} failed (exit {p.returncode}): {(p.stderr or p.stdout).strip()[-300:]}")
+    return p
+
+
+def the_remote():
+    """The repo's origin, or SESSION_LOCK_REMOTE. A linked working copy has the same origin as its main folder."""
+    if os.environ.get("SESSION_LOCK_REMOTE"):
+        return os.environ["SESSION_LOCK_REMOTE"]
+    where = os.environ.get("SESSION_REPO", ".")
+    p = subprocess.run(["git", "-C", where, "remote", "get-url", "origin"], capture_output=True, text=True)
+    if p.returncode:
+        raise Refused("no repo with an origin here: run it in your repo, or set SESSION_REPO to its main folder")
+    return p.stdout.strip()
+
+
+def as_you(commits):
+    """The tool works in its own copy, which knows nothing of settings that only your repo has. So ask your repo: for its
+    ssh command always, for your name and address when a commit is to be made."""
+    where, out = ["git", "-C", os.environ.get("SESSION_REPO", "."), "-c", "user.useConfigOnly=true"], {}
+    ssh = subprocess.run([*where, "config", "core.sshCommand"], capture_output=True, text=True).stdout.strip()
+    if ssh and not os.environ.get("GIT_SSH_COMMAND"):
+        out["GIT_SSH_COMMAND"] = ssh
+    if not commits:
+        return out
+    p = subprocess.run([*where, "var", "GIT_COMMITTER_IDENT"], capture_output=True, text=True)
+    m = re.match(r"^(.*?) <([^>]*)> ", p.stdout)
+    if p.returncode or not m or not m.group(1).strip() or not m.group(2):
+        raise Refused("git doesn't know who you are in this repo: set user.name and user.email. A lock is a commit, and "
+                      "git would make up an address from this computer's name")
+    for who in ("AUTHOR", "COMMITTER"):
+        out.update({f"GIT_{who}_NAME": m.group(1), f"GIT_{who}_EMAIL": m.group(2)})
+    return out
+
+
+def own_copy():
+    """The tool's bare copy, ready for use. This run holds it alone, so a lock file of git's in there was left by a run
+    that was cut off."""
+    for left in (TRACK + ".lock", "packed-refs.lock", "shallow.lock", "config.lock"):
+        if os.path.exists(os.path.join(CACHE, left)):
+            os.remove(os.path.join(CACHE, left))
+    subprocess.run(["git", "init", "--quiet", "--bare", CACHE], check=True, capture_output=True,
+                   env={k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")})
+
+
+def fetch():
+    git("fetch", "--quiet", "--no-tags", REMOTE, f"+refs/heads/{BRANCH}:{TRACK}")
+    return git("rev-parse", TRACK).stdout.strip()
+
+
+def show(commit, path):
+    p = git("cat-file", "-p", f"{commit}:{path}", check=False)
+    return p.stdout if p.returncode == 0 else None
+
+
+def is_project(commit, name):
+    return bool(PROJECT_RE.match(name)) and \
+        git("cat-file", "-t", f"{commit}:{PROJECTS}/{name}", check=False).stdout.strip() == "tree"
+
+
+# ── what the repo says ────────────────────────────────────────────────────────────────────────────
+def readme(commit):
+    text = show(commit, README)
+    if text is None:
+        raise Refused(f"{README} is not on the remote's {BRANCH}: the names that can be locked are listed there")
+    return text
+
+
+def lockable(commit):
+    m = re.search(r"```lockable\n(.*?)```", readme(commit), re.S)
+    names = [w for w in (l.split("#")[0].strip() for l in m.group(1).splitlines()) if w] if m else []
+    if not names:
+        raise Refused(f"{README} has no ```lockable block with names in it")
+    bad = [n for n in names if not RESOURCE_RE.match(n)]
+    if bad:
+        raise Refused(f"{README} lists {', '.join(map(repr, bad))}: a name is lowercase letters and digits, with single dashes")
+    return names
+
+
+def operator(commit):
+    """The word that stands for you in --permitted-by: `operator: <word>` in locks/README.md, else `owner`."""
+    m = re.search(r"^operator:[ \t]*(\S.*?)[ \t]*$", readme(commit), re.M)
+    return m.group(1) if m else "owner"
+
+
+def parse(text):
+    found = re.findall(r"^([a-z-]+):[ \t]*(.*?)[ \t]*$", text or "", re.M)
+    return {k: "" if v == "-" else v for k, v in found if k in FIELDS}
+
+
+def render(f):
+    rows = [f"{k + ':':<15} {f.get(k) or '-'}" for k in FIELDS]
+    return "\n".join([f"# Lock: {f['resource']}--{f['project']}", "",
+                      f"Written by `session-lock`. Don't edit it by hand: see `{README}`.", "", "```", *rows, "```", ""])
+
+
+def locks(commit):
+    """{name: its fields}, for every lock on that commit. A file nobody can read is still a lock."""
+    return {n[:-3]: parse(show(commit, f"locks/{n}")) for n in in_the_folder(commit) if n.endswith(".md") and "--" in n}
+
+
+def in_the_folder(commit):
+    paths = git("ls-tree", "-z", "--name-only", commit, "locks/", check=False).stdout.split("\0")
+    return [os.path.basename(p) for p in paths if p and p != README]
+
+
+# ── who is asking ─────────────────────────────────────────────────────────────────────────────────
+def host():
+    return os.environ.get("SESSION_LOCK_RUNS_ON") or socket.gethostname().split(".")[0].lower()
+
+
+def started(pid):
+    """When this process began; '' if there is none; None if this computer won't say."""
+    try:
+        p = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                           env=dict(os.environ, LC_ALL="C", TZ="UTC"))       # the same text in every language and place
+    except OSError:                              # no `ps` here, or none for us
+        return None
+    return " ".join(p.stdout.split()) if p.stdout.strip() or not p.stderr.strip() else None
+
+
+def this_process():
+    """The session's own process and when it started: a number alone may belong to another program tomorrow. Claude Code
+    names it in CLAUDE_PID. Without that nothing is recorded: this command's parent may be a shell that ends with it."""
+    pid = os.environ.get("CLAUDE_PID", "")
+    began = started(pid) if pid.isdigit() else ""
+    return f"{pid} started {began} UTC" if began else ""
+
+
+def still_runs(f):
+    """True, False, or None: this computer can't tell."""
+    m = re.match(r"^(\d+) started (.+) UTC$", f.get("process") or "")
+    if not m or f.get("runs-on") != host():
+        return None
+    began = started(m.group(1))
+    return None if began is None else began == m.group(2)
+
+
+def identity():
+    """What the agent tells its commands about the session they belong to. Claude Code does; another may not."""
+    return {"session-id": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "process": this_process()}
+
+
+def yours(a, f):
+    """Is this lock the asking session's own? The name and the computer must be its, and the conversation or the process
+    too: two sessions can have been given one name. Where nobody recorded those, the name decides, unless the process
+    that took the lock still runs."""
+    if (f.get("holder"), f.get("runs-on")) != (a.holder, host()):
+        return False
+    me, it = identity(), {k: f.get(k) or "" for k in ("session-id", "process")}
+    if any(me[k] and me[k] == it[k] for k in me):
+        return True
+    return not (any(me.values()) and any(it.values())) and not still_runs(f)
+
+
+def twin(a, f):
+    if (f.get("holder"), f.get("runs-on")) != (a.holder, host()):
+        return ""
+    if still_runs(f):
+        return f"\n  Another session on this computer has the name {a.holder} too, and it still runs: rename one of them"
+    return "\n  That was another conversation with your name. If it is gone for good, or was you, take the lock over"
+
+
+def recorded_project(top):
+    """What /project wrote in the working copy at `top`, or ''."""
+    try:
+        with open(os.path.join(top, MARKER), encoding="utf-8") as fh:
+            name = fh.readline().strip()
+    except FileNotFoundError:
+        return ""
+    except (OSError, UnicodeDecodeError) as e:
+        raise Refused(f"cannot read {MARKER} in this working copy: {e}")
+    if not PROJECT_RE.match(name):
+        raise Refused(f"{MARKER} in this working copy holds {name!r}, which is no project's name: type /project again")
+    return name
+
+
+def working_copy():
+    """The top of the working copy you are in, or '' in the main folder: one the agent made, or any other of git's."""
+    here = os.path.realpath(os.getcwd())
+    parts = here.split(os.sep)
+    for i in range(len(parts) - 2):
+        if parts[i:i + 2] == [".claude", "worktrees"]:
+            return os.sep.join(parts[:i + 3])
+    p = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-toplevel"],
+                       capture_output=True, text=True)
+    said = p.stdout.splitlines()
+    return said[2] if p.returncode == 0 and len(said) == 3 and said[0] != said[1] else ""
+
+
+def holder_project(given, commit):
+    """The project the holder works on: --for; else the working copy's folder; else what /project recorded in it; else
+    `general`, and that only outside the working copies. One that names no project is refused, never called general."""
+    name, top = given, working_copy()
+    if not name and top:
+        folder, recorded = os.path.basename(top), recorded_project(top)
+        if is_project(commit, folder):
+            if recorded and recorded != folder:
+                raise Refused(f"this working copy is {folder}'s, but /project recorded {recorded!r} in it: type /project "
+                              "again, or say --for <project>")
+            name = folder
+        elif recorded:
+            name = recorded
+        else:
+            raise Refused(f"this working copy ({folder}) names no project, and none is recorded in it: type /project in "
+                          "the session, or say --for <project> (--for general for the general session)")
+    name = name or "general"
+    if name != "general" and not is_project(commit, name):
+        raise Refused(f"the project you work on, {name!r}, has no folder {PROJECTS}/{name}/ on the remote's {BRANCH} yet: "
+                      "land it first, or say --for <project>")
+    return name
+
+
+# ── one commit, one file, no force ────────────────────────────────────────────────────────────────
+def build(parent, path, content, message):
+    """A commit on `parent` that writes `path`, or removes it when content is None. Checked before it is returned."""
+    fd, index = tempfile.mkstemp(prefix="session-lock-")
+    os.close(fd)
+    os.remove(index)                             # git wants to create the file itself
+    env = {"GIT_INDEX_FILE": index}
+    try:
+        git("read-tree", parent, env=env)
+        if content is None:                      # mode 0 removes the entry; the usual way needs a working folder
+            git("update-index", "--index-info", env=env, stdin=f"0 {'0' * len(parent)}\t{path}\n")
+        else:
+            blob = git("hash-object", "-w", "--stdin", stdin=content).stdout.strip()
+            git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=env)
+        tree = git("write-tree", env=env).stdout.strip()
+    finally:
+        if os.path.exists(index):
+            os.remove(index)
+    commit = git("commit-tree", tree, "-p", parent, "-m", message).stdout.strip()
+    own_check(parent, commit, path, content is None)
+    return commit
+
+
+def own_check(parent, commit, path, removing):
+    """Exactly one file changed, and it is this lock. That is why an operator can say yes to lock commits once."""
+    line = git("rev-list", "--parents", "-n", "1", commit).stdout.split()
+    changed = git("diff-tree", "--no-commit-id", "--name-status", "-r", parent, commit).stdout.splitlines()
+    how = "D" if removing else "M" if show(parent, path) is not None else "A"
+    if line != [commit, parent] or changed != [f"{how}\t{path}"] or not re.match(r"^locks/[^/]+--[^/]+\.md$", path):
+        raise SelfCheck(f"the commit should change {path} ({how}) and nothing else; it changes {changed}")
+
+
+def barrier():
+    """Tests only: wait here, so that two runs have both read main before either pushes."""
+    folder = os.environ.get("SESSION_LOCK_TEST_BARRIER")
+    if folder:
+        open(os.path.join(folder, f"ready.{os.getpid()}"), "w").close()
+        end = time.time() + 60
+        while not os.path.exists(os.path.join(folder, "go")) and time.time() < end:
+            time.sleep(0.05)
+
+
+def push(commit):
+    """'': it went in. Else what the remote said when it refused, usually that main had moved: look again. Anything else
+    is said aloud."""
+    try:
+        p = git("push", "--porcelain", REMOTE, f"{commit}:refs/heads/{BRANCH}", check=False)
+    except NoAnswer as e:
+        raise NoAnswer(f"{e}. The change may have gone in all the same")
+    said = p.stdout + p.stderr
+    if p.returncode == 0:
+        return ""
+    if any(w in said for w in ("[rejected]", "[remote rejected]", "fetch first", "non-fast-forward")):
+        return said.strip()[-600:]
+    raise NoAnswer(f"the push failed (exit {p.returncode}): {said.strip()[-300:]}")
+
+
+def change(plan):
+    """plan(main's commit) -> None, or (path, content, message). Every refused push means: read main, decide again."""
+    said = ""
+    for _ in range(ATTEMPTS):
+        head = fetch()
+        step = plan(head)
+        if step is None:
+            return None
+        commit = build(head, *step)
+        barrier()
+        said = push(commit)
+        if not said:
+            return commit
+    raise NoAnswer(f"the remote refused the push {ATTEMPTS} times in a row. Either its {BRANCH} keeps moving, or it has a rule "
+                   f"against this push (a protected {BRANCH} needs an exception for lock commits). It said last:\n{said}")
+
+
+# ── the commands ──────────────────────────────────────────────────────────────────────────────────
+def said(name, f):
+    return (f"{name}: held by {f.get('holder') or '?'} ({f.get('holder-project') or '?'}) on {f.get('runs-on') or '?'} "
+            f"since {f.get('taken') or '?'}, changing: {f.get('changing') or '?'}")
+
+
+def allowed(head, resource, project):
+    names = lockable(head)
+    if resource not in names or not RESOURCE_RE.match(resource):
+        raise Refused(f"{resource!r} is not on the list in {README} ({', '.join(names)})")
+    if project != "ALL" and not is_project(head, project):
+        raise Refused(f"there is no project folder {PROJECTS}/{project}/ on the remote's {BRANCH}")
+
+
+def fields(a, resource, head, **more):
+    f = {"resource": resource, "project": a.project, "holder": a.holder, "holder-project": holder_project(a.for_project, head),
+         "runs-on": host(), **identity(),
+         "taken": datetime.datetime.now().astimezone().isoformat(timespec="minutes"), "expected-end": a.expected_end,
+         "changing": a.changing}
+    return dict(f, **more)
+
+
+def names_someone(text, who):
+    return bool(who) and bool(re.search(rf"(?<![\w-])(?<!\w\.){re.escape(who)}(?![\w-]|\.\w)", text or "", re.I))
+
+
+def take(a, resource):
+    """True if this made the lock, False if it was yours already."""
+    name, mine = f"{resource}--{a.project}", []
+
+    def plan(head):
+        allowed(head, resource, a.project)
+        now = locks(head)
+        if name in now:
+            if yours(a, now[name]):
+                mine.append(name)                # a resumed session is a new process: say so in the lock
+                same = render(dict(now[name], **{k: v or now[name].get(k) for k, v in identity().items()}))
+                return None if same == render(now[name]) else (f"locks/{name}.md", same, f"lock: {name} - {a.holder} ({host()}): resumed")
+            raise Refused("already locked. " + said(name, now[name]) + twin(a, now[name]))
+        others = {n: f for n, f in now.items() if n.startswith(resource + "--")}
+        boss = operator(head)
+        asked = [f.get("holder") or "?" for f in others.values() if not names_someone(a.permitted_by, f.get("holder"))]
+        if asked and not names_someone(a.permitted_by, boss):
+            raise Refused(f"{resource} has a lock already. A second one needs a yes from {', '.join(sorted(set(asked)))} or "
+                          f"from {boss}, given as --permitted-by:\n  " + "\n  ".join(said(n, f) for n, f in sorted(others.items())))
+        return f"locks/{name}.md", render(fields(a, resource, head, **{"permitted-by": a.permitted_by})), \
+            f"lock: {name} - {a.holder} ({host()}): {a.changing[:80]}"
+    commit = change(plan)
+    print(f"locked    {name}  " + (commit[:10] if commit and not mine else "(yours already)"))
+    return not mine
+
+
+def release(a, resource):
+    name = f"{resource}--{a.project}"
+
+    def plan(head):
+        f = locks(head).get(name)
+        if f is None:
+            raise Refused(f"{name} is not locked")
+        if not yours(a, f):
+            raise Refused("not yours to release. " + said(name, f) + twin(a, f) + "\n  (a lock left behind is taken over, not released)")
+        return f"locks/{name}.md", None, f"unlock: {name} - {a.holder} ({host()})"
+    print(f"released  {name}  {change(plan)[:10]}")
+
+
+def release_all(a):
+    """Each one it can. One that is refused doesn't keep the others locked."""
+    no = []
+    for r in several(a.resource):
+        try:
+            release(a, r)
+        except Refused as e:
+            no.append(str(e))
+    if no:
+        raise Refused("\n         ".join(no))
+
+
+def takeover(a, resource):
+    name = f"{resource}--{a.project}"
+
+    def plan(head):
+        old = locks(head).get(name)
+        if old is None:
+            raise Refused(f"{name} is not locked: take it instead")
+        if old.get("holder") != a.from_holder:
+            raise Refused(f"{name} is no longer held by {a.from_holder}: look at it again. " + said(name, old))
+        here = old.get("runs-on") == host() and old.get("process")
+        if here and still_runs(old) is not False and not any(names_someone(a.permitted_by, w) for w in (old.get("holder"), operator(head))):
+            raise Refused("the session that took it " + ("still runs on this computer" if still_runs(old) else "may still run: this "
+                          "computer can't tell") + f". Ask it, or {operator(head)}, and give the yes as --permitted-by. " + said(name, old))
+        was = f"{old.get('holder')} on {old.get('runs-on')} (taken {old.get('taken')}, was changing: {old.get('changing')}): {a.reason}" \
+            + (f" (yes from: {a.permitted_by})" if a.permitted_by else "")
+        more = {"permitted-by": old.get("permitted-by", ""), "took-over-from": was}
+        return f"locks/{name}.md", render(fields(a, resource, head, **more)), \
+            f"lock: {name} - taken over from {a.from_holder} by {a.holder} ({host()}): {a.reason[:80]}"
+    print(f"took over {name}  {change(plan)[:10]}")
+
+
+def several(resource_list):
+    return sorted({r.strip() for r in resource_list.split(",") if r.strip()})
+
+
+def take_all(a):
+    """In alphabetical order, so that two sessions wanting the same two can't each hold one. All, or none. What was yours
+    before stays yours."""
+    done = []
+    try:
+        for r in several(a.resource):
+            if take(a, r):
+                done.append(r)
+    except (Refused, NoAnswer, SelfCheck):
+        for r in reversed(done):
+            print(f"not all could be locked, so {r} is released again", file=sys.stderr)
+            try:
+                release(a, r)
+            except (Refused, NoAnswer, SelfCheck) as e:
+                print(f"✗ {r}--{a.project} could NOT be released: {e}. Release it yourself", file=sys.stderr)
+        raise
+
+
+def age(taken):
+    try:
+        h = (datetime.datetime.now().astimezone() - datetime.datetime.fromisoformat(taken)).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return "age unknown"
+    return f"{h:.0f} h old" if h >= 1 else f"{h * 60:.0f} min old"
+
+
+def show_locks(wanted=None, holder=None):
+    n, head = 0, fetch()
+    for name, f in sorted(locks(head).items()):
+        if wanted and name.split("--")[0] not in wanted or holder and (f.get("holder"), f.get("runs-on")) != (holder, host()):
+            continue
+        n += 1
+        here = {True: " · its session runs", False: " · the process that took it is GONE (its session may have been resumed)", None: ""}[still_runs(f)]
+        print(f"{said(name, f)}\n    {age(f.get('taken'))}{here} · expected end: {f.get('expected-end') or '-'} · permitted by: "
+              f"{f.get('permitted-by') or '-'} · took over from: {f.get('took-over-from') or '-'}")
+    unknown = [w for w in wanted or [] if w not in lockable(head)]
+    if unknown:
+        raise Refused(f"{', '.join(map(repr, unknown))} is not on the list in {README} ({', '.join(lockable(head))})")
+    if not n:
+        print("no locks" + (f" held by {holder} on {host()}" if holder else ""))
+    for name in in_the_folder(head):
+        if not (name.endswith(".md") and "--" in name):
+            print(f"⚠ locks/{name} is there too, and is no lock: only names like <resource>--<project>.md count")
+
+
+def arguments(argv):
+    ap = argparse.ArgumentParser(prog="session-lock", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for c in ("take", "release", "takeover"):
+        s = sub.add_parser(c)
+        s.add_argument("resource")
+        s.add_argument("--project", default="ALL", help="how much of the resource the change reaches (default: ALL)")
+        s.add_argument("--holder", required=True, help="your session's name")
+        if c != "release":
+            s.add_argument("--changing", required=True, help="the change, in plain words")
+            s.add_argument("--expected-end", default="")
+            s.add_argument("--for", dest="for_project", default="", help="the project you work on")
+            s.add_argument("--permitted-by", default="", help="who said yes (to a second lock, or to taking one over), and when")
+        if c == "takeover":
+            s.add_argument("--from", dest="from_holder", required=True)
+            s.add_argument("--reason", required=True, help="why its holder is taken to be gone")
+    sub.add_parser("list").add_argument("resource", nargs="?", default="")
+    sub.add_parser("mine").add_argument("--holder", required=True)
+    sub.add_parser("names")
+    a = ap.parse_args(argv)
+    for k, v in vars(a).items():
+        if isinstance(v, str):
+            setattr(a, k, " ".join(v.split()))   # one line each: a lock file is made of lines
+    for k in ("holder", "changing", "from_holder", "reason"):
+        if getattr(a, k, "-") in ("", "-", "?") and hasattr(a, k):
+            ap.error(f"--{k.replace('_holder', '')} says nothing")
+    if hasattr(a, "holder") and not NAME_RE.match(a.holder):
+        ap.error("--holder: letters, digits, and . _ - only (a space would make one name look like two)")
+    if a.cmd in ("take", "release", "takeover") and (not several(a.resource) or a.cmd == "takeover" and "," in a.resource):
+        ap.error("name a resource" + (": one at a time" if a.cmd == "takeover" else ""))
+    return a
+
+
+def main(argv=None):
+    global REMOTE, CACHE
+    a = arguments(argv)
+    try:
+        REMOTE = the_remote()
+        AS_YOU.update(as_you(commits=a.cmd in ("take", "release", "takeover")))
+        CACHE = os.environ.get("SESSION_LOCK_CACHE") or os.path.expanduser(
+            f"~/.cache/session-lock/{hashlib.sha256(REMOTE.encode()).hexdigest()[:12]}.git")
+        os.makedirs(os.path.dirname(CACHE), mode=0o700, exist_ok=True)
+        with open(CACHE + ".in-use", "w") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)       # one run at a time for each copy; the system frees it if this one dies
+            own_copy()
+            if a.cmd == "take":
+                take_all(a)
+            elif a.cmd == "release":
+                release_all(a)
+            elif a.cmd == "takeover":
+                takeover(a, a.resource)
+            elif a.cmd == "names":
+                print("\n".join(lockable(fetch())))
+            else:
+                show_locks(several(getattr(a, "resource", "")), a.holder if a.cmd == "mine" else None)
+    except Refused as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    except NoAnswer as e:
+        print(f"✗ {e}\n  Don't count on a lock being there, or gone: look with `session-lock list` once the remote answers.",
+              file=sys.stderr)
+        return 3
+    except SelfCheck as e:
+        print(f"✗ {e}. Nothing was pushed.", file=sys.stderr)
+        return 4
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

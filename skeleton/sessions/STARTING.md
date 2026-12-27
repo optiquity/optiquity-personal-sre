@@ -31,7 +31,8 @@ with `/project` to choose the project: part D. **Restarting the machine the sess
 
 - **Where:** a terminal in `<repo>` on a machine that runs sessions — or the Claude app, through the session
   server (part D).
-- **The name** is anything you like that no live session already uses. Other sessions message it by
+- **The name** is anything you like that no live session already uses, in letters, digits, and `. _ -` (the lock helper
+  takes no others). Other sessions message it by
   that name, and its locks record it with the machine it runs on.
 - **Remote access is always on** (`--remote-control` in Claude Code). Without it, a session on another
   machine is invisible to the others, and a lock it holds would look abandoned. After resuming a session,
@@ -189,7 +190,8 @@ on the machine in your repo's main folder and starts a session there for each on
 in its own working copy. Set up once: install [`session-server`](session-server) and
 [`session-projects`](session-projects) on each machine that runs sessions, copy [`project/`](project/SKILL.md)
 to `.claude/skills/project/` in your repo, add `.claude/session-project` to your tracked `.gitignore`, and
-teach your lock helper the recorded project ([`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md)).
+if you built your own lock helper, teach it the recorded project ([`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md));
+`session-lock` knows it already.
 
 **Start the server:** in a terminal on the machine, in `<repo>`, run **`session-server`** and leave the window
 open. It runs `claude remote-control --spawn worktree --capacity 3 --permission-mode default

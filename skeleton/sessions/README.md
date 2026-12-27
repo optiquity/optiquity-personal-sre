@@ -18,7 +18,8 @@ on a different project. With one session per repo, principle 12's default
 |---|---|
 | `README.md` | This: the setup steps, then how the sessions work once it is set up |
 | [`STARTING.md`](STARTING.md) | **For you and your sessions:** how to start, resume and end each kind of session — the general session, a project session, a new project — with examples |
-| [`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md) | What the lock helper must do and refuse, and the tests that prove it — for your session to build |
+| [`session-lock`](session-lock) · [`locks-README.md.template`](locks-README.md.template) | The lock helper, ready to install, and the starter for the page it reads: what can be locked, and the rules. With [tests](tests/test_session_lock.py) |
+| [`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md) | What the lock helper does and refuses, and why; how to install and try it |
 | [`session-server`](session-server) · [`session-projects`](session-projects) · [`project/`](project/SKILL.md) | *Optional:* starting sessions from the Claude app — a starter for Claude Code's Remote Control server, a project lister, and the `/project` command that records a session's project and gives you its `/rename` line ([`STARTING.md`](STARTING.md) part D); with [`tests/`](tests/test_session_tools.py) |
 | [`session-server.plist.template`](session-server.plist.template) | *Optional, macOS:* the session server started at login, for a machine you restart ([`STARTING.md`](STARTING.md) part E). Its shape and command are checked by the tests; the source fleet's own login item has started the server at both restarts since it was added |
 | [`../status/`](../status/README.md) | The status file every project gets — a prerequisite |
@@ -77,7 +78,10 @@ names it) — so the same files always produce the same page.
 
 ### Step 5 — create the lock folder
 
-Create `locks/README.md` in the repo — a short page your sessions read — from step 1's answers:
+⚠ **Only in a private repo:** the locks say who is changing what on which machine, and git keeps them for good.
+
+Create `locks/README.md` in the repo — a short page your sessions read — from step 1's answers. The starter,
+[`locks-README.md.template`](locks-README.md.template), has all of this but your own names:
 
 - **The lockable names:** one short lowercase name per machine or outside service from step 1's first
   answer. Any name not on this list is refused, so one machine can never be locked under two names.
@@ -85,15 +89,15 @@ Create `locks/README.md` in the repo — a short page your sessions read — fro
 - **What a lock file records:** in plain words — which session holds it, **which project that session
   works on**, which machine it runs on, what it is changing, when it started and when it expects to
   finish, and who permitted it if the resource was already locked.
-- **The rules in Part 2 §4** below, in your own words.
+- **The rules in Part 2 §4** below, in short.
 
 Show your operator the page before committing it.
 
-### Step 6 — build the lock helper
+### Step 6 — install the lock helper
 
-Build it to [`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md), with every test there, each seen to fail on its
-planted defect. Install it through your config manager, then **check that it is actually installed on
-each machine** (`command -v <helper>`) before any record says so — see that file's last section. Then
+It is [`session-lock`](session-lock); what it does and refuses is in [`BUILD-LOCK-HELPER.md`](BUILD-LOCK-HELPER.md).
+Install it through your config manager, then **check that it is actually installed on
+each machine** (`command -v session-lock`) before any record says so — see that file's last section. Then
 ask your operator one question: **may the helper commit and push lock changes without asking each
 time?** Its self-check (it can only ever change one file under `locks/`) is what makes that safe.
 Their answer is theirs; without it, every lock waits for them. If it is yes, write it into principle 2 as a named exception: *a lock commit made by the helper needs no approval*.
@@ -137,7 +141,7 @@ Then the peer-messaging standard's current version
 **How to start, resume and end each kind — the general session, a project session, a new project — with
 examples: [`STARTING.md`](STARTING.md).** What the rest of this part relies on: a project session works
 in **its own working copy** (`claude -w <project> …`), so it cannot commit another session's unfinished
-edits; **the name is whatever you choose**; and **on start, on resume, and after a context summary**, a
+edits; **the name is whatever you choose** (letters, digits, and `. _ -`); and **on start, on resume, and after a context summary**, a
 session reads its project's `STATUS.md` and lists the locks held in its own name.
 
 ### §2 Landing a commit
