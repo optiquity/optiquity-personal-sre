@@ -43,14 +43,27 @@ COVERAGE — the question a list of checks cannot answer is "what is installed t
   · fleet-update-decisions.conf: recorded decisions ("frozen", "declined", …) with a revisit date;
     a denial is a durable answer, but one whose date has passed surfaces again, and a hold with no
     date at all (any decision but self-updating, revisit `-`) is listed as NO REVISIT DATE.
+    An update that a decision names leaves the lists below and is shown under HELD, until its date.
   · a lookup that could not answer (a registry, PyPI, GitHub) is an ERROR, never an update or "current".
   · a malformed row in any of these files is REPORTED, never silently skipped.
 An unreachable node is noted and skipped — a laptop asleep is not an error.
 
+HOW LONG AN UPDATE MAY WAIT (guide example E10, "Put a limit on waiting"). A list without a limit teaches its reader
+to skim it. So the digest opens with what is OVERDUE: a security fix after 7 days, a routine update after 30, a major
+version or a database after 60 ($FLEET_LIMIT_SECURITY, _ROUTINE, _MAJOR change them). The days count from the day this
+checker FIRST SAW that the installed version was behind, not from the newest release, which would start the clock again
+each time. It needs no release dates, so it works for every package manager; it can only be late, by the days before
+the first run that saw it. The clock lives in $FLEET_UPDATE_STATE (default updates.state beside --config). If that
+file is lost, every clock starts again, and the digest shows since when it has been counting. What could not be read
+this run, a laptop asleep for one, keeps its clock (not a cask from a tap Homebrew ignores: the digest names the tap).
+An `updates` row in local-checks.conf turns red while anything is overdue; after an update pass, --record reads
+everything again and saves the result without an email.
+  · container images are not in here: fleet-container-check has its own dates, on the pin.
+
 SECURITY (guide § 17, "Security updates: raised the same day, and honest about what cannot be flagged").
 --security runs only the security classifiers — daily, from fleet-security-check.plist.template — and sends
 ONE Alert listing NEW items (state in $FLEET_SECURITY_STATE, saved only after the mail went out). The weekly
-digest opens with a security section, names every declared method that CANNOT be flagged, and flags a daily
+digest has a security section near the top, names every declared method that CANNOT be flagged, and flags a daily
 run that has stopped. Sources with a signal: apt (the distribution's -security suite) · uv tools and pipx
 (PyPI: vulnerabilities of the INSTALLED version) · npm globals (OSV). Each source has a CANARY — a known
 positive checked every run — so a source that changes shape reads UNKNOWN, never "nothing found". For PyPI
@@ -64,6 +77,7 @@ import argparse, json, os, re, shlex, subprocess, sys, datetime, urllib.error, u
 SSH = ["ssh", "-o", "ConnectTimeout=8", "-o", "BatchMode=yes"]
 CONF_DIR = os.path.expanduser("~/.config/fleet-monitoring")
 DEFAULT_CONFIG = os.path.join(CONF_DIR, "fleet-nodes.conf")
+UPDATE_STATE = os.environ.get("FLEET_UPDATE_STATE", "")          # default: updates.state beside --config
 BINARIES_CONF = os.environ.get("FLEET_BINARIES", os.path.join(CONF_DIR, "fleet-binaries.conf"))
 DECISIONS_CONF = os.environ.get("FLEET_DECISIONS", os.path.join(CONF_DIR, "fleet-update-decisions.conf"))
 # Methods this checker has code for. A declared method outside this set is reported as NO CHECKER.
@@ -93,7 +107,7 @@ def read_conf(path, fields, optional=0):
     registered thing becomes unregistered without anyone being told — the blind spot these
     registries exist to close."""
     rows, errs = [], []
-    with open(path) as fh:
+    with open(path, encoding="utf-8", errors="replace") as fh:
         for n, raw in enumerate(fh, 1):
             line = raw.split("#", 1)[0].strip()
             if not line:
@@ -230,20 +244,26 @@ def reconcile_node(node):
     return lines, count, []
 
 
-def brew_warnings(text):
-    """Homebrew's stderr -> digest error lines. An untrusted tap is named with what to do; any other
-    "Warning:" or "Error:" line is passed through, because a warning nobody reads is the failure.
-    Homebrew 7 IGNORES formulae from a tap nobody has trusted and says so only on stderr, so a checker
-    that discards stderr reports those tools as current however far behind they are."""
-    errs, taps, lines = [], [], text.splitlines()
+def untrusted_taps(text):
+    """The taps Homebrew says, on stderr, that it is ignoring."""
+    taps, lines = [], text.splitlines()
     for i, l in enumerate(lines):
         if "taps are not trusted" in l:
             for t in lines[i + 1:]:
                 if not t.startswith("  ") or not t.strip():
                     break
                 taps.append(t.strip())
-        elif l.startswith(("Warning:", "Error:")):
-            errs.append(f"brew: {l.strip()[:200]}")
+    return taps
+
+
+def brew_warnings(text):
+    """Homebrew's stderr -> digest error lines. An untrusted tap is named with what to do; any other
+    "Warning:" or "Error:" line is passed through, because a warning nobody reads is the failure.
+    Homebrew 7 IGNORES formulae from a tap nobody has trusted and says so only on stderr, so a checker
+    that discards stderr reports those tools as current however far behind they are."""
+    taps = untrusted_taps(text)
+    errs = [f"brew: {l.strip()[:200]}" for l in text.splitlines()
+            if l.startswith(("Warning:", "Error:")) and "taps are not trusted" not in l]
     if taps:
         errs.insert(0, f"brew: Homebrew is IGNORING {len(taps)} untrusted tap(s) ({', '.join(taps)}) — "
                        "their formulae never show as outdated; trust the installed ones: "
@@ -331,12 +351,259 @@ def winget_failed(rc, out, err):
     return None
 
 
+# ── How long an update may wait ───────────────────────────────────────────────────────────────────────────────
+LIMITS = {"security": 7, "routine": 30, "major": 60}
+CLASS_WORD = {"security": "SECURITY", "routine": "routine", "major": "major version or database"}
+DATABASES = re.compile(r"^(postgres|mysql|mariadb|mongodb|redis|valkey)", re.I)
+KEY = ("role", "method", "name", "have")
+ITEMS = []                  # this run's updates, as each source is read (main empties it)
+READ = {}                   # (role, source) that answered -> the names (or whole taps) it could not answer for
+
+
+def limits(saved=None):
+    """The three limits, in days. A value that is no number stops the run: a limit misread is a limit nobody set.
+    `saved` are the last digest's, for --record and --dry-run: a limit set for the timer is not set in your shell."""
+    out = {}
+    for k, v in LIMITS.items():
+        given = os.environ.get(f"FLEET_LIMIT_{k.upper()}", "").strip()
+        if given and not re.fullmatch(r"\d{1,4}", given):
+            print(f"fleet-update-check: FLEET_LIMIT_{k.upper()}={given!r} is not a number of days", file=sys.stderr)
+            sys.exit(2)
+        was = (saved or {}).get(k)
+        out[k] = int(given) if given else was if type(was) is int and 0 <= was <= 9999 else v
+    return out
+
+
+def _short(name):
+    """The way a person names it: 'owner/tap/tool' is 'tool'. '@types/node' stays whole: it is not 'node'."""
+    name = name.strip().lower()
+    return name if name.startswith("@") else name.split("/")[-1]
+
+
+def _day(text):
+    try:
+        return datetime.date.fromisoformat(text) if re.fullmatch(r"\d{4}-\d\d-\d\d", text or "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _first(version):
+    """The major number, or None. The 5: in apt's 5:28.0 is not part of the version."""
+    return next(iter(_vtuple(re.sub(r"^\d+:", "", version))), None)
+
+
+def _major(have, want):
+    """Is `want` a new major version? 2029.12 -> 2030.1 is a calendar."""
+    have, want = _first(have), _first(want)
+    return have is not None and want is not None and have < want and have < 1000
+
+
+def hold_for(role, name):
+    """The decision that holds this update, as (decision, revisit), or None: with several, the one that looks again
+    last. Without a date a row holds nothing, except for an app that updates itself: "not now" must not become
+    "never"."""
+    if not os.path.isfile(DECISIONS_CONF):
+        return None
+    rows = [(kind, revisit) for r, item, kind, _, revisit in read_conf(DECISIONS_CONF, 5)[0]
+            if r == role and _short(item) == _short(name) and (_day(revisit) or kind.lower() == "self-updating")]
+    return max(rows, key=lambda h: _day(h[1]) or datetime.date.min, default=None)
+
+
+def track(role, method, parsed, row):
+    """Record one update as its source is read. True when a decision holds it: then it leaves that source's list.
+    A row this tool cannot take apart is still an update, under its words before the first number; no decision can be
+    matched to it."""
+    name, have, want = parsed or (re.split(r"\s+(?=[<>(]?\s*v?\d)", row.strip())[0][:60], "?", "?")
+    hold = hold_for(role, name) if parsed else None
+    ITEMS.append({"role": role, "method": method, "name": name, "have": have, "want": want, "hold": hold})
+    return bool(hold and not (_day(hold[1]) and _day(hold[1]) <= datetime.date.today()))
+
+
+def _groups(pattern, text):
+    m = re.search(pattern, text)
+    return m.groups() if m else None
+
+
+def parse_brew(l):                          # name (1.0, 1.1) < 1.2   ·   app (1.0) != 1.1
+    g = _groups(r"^(\S+) \(([^)]*)\) (?:<|!=) (\S+)", l.strip())
+    return (g[0], g[1].split(", ")[-1], g[2]) if g else None
+
+
+def parse_npm(l):                           # package  current  wanted  latest  location …
+    p = l.split()
+    return (p[0], p[1], p[3]) if len(p) >= 4 else None
+
+
+def parse_macos(l, installed="-"):          # * Label: macOS 15.2-24C101
+    """macOS itself goes by its major version and the installed one, so its clock runs on when a newer release
+    replaces the one on offer, and a decision can hold the next major and not the fixes for this one. Apple's other
+    updates say nothing about what is installed: each label is its own update."""
+    label = re.sub(r"^\*\s*(Label:)?\s*", "", l.strip())
+    g = _groups(r"^(macOS\b.*?)[\s-]*(\d+(?:\.\d+)*)(?:-\w+)?$", label)
+    return (f"{g[0]} {g[1].split('.')[0]}", installed, g[1]) if g else (label, "-", "-")
+
+
+def parse_apt(l):
+    m = APT_LINE.match(l.strip())
+    return (m.group(1), m.group(4), m.group(3)) if m else None
+
+
+def winget_parser(out):                     # Name  Id  Version  Available  [Source]
+    """A row -> (Id, Version, Available), cut where the table's own header starts each column: a name or a version
+    may hold spaces, and an id need not hold a dot."""
+    lines = [l.strip() for l in out.splitlines()]
+    dashes = next((i for i, l in enumerate(lines) if re.match(r"^-{5,}$", l)), 0)
+    starts = [m.start() for m in re.finditer(r"\S+", lines[dashes - 1])] if dashes else []
+
+    def parse(row):
+        if len(starts) < 4 or any(row[s - 1:s] != " " or not row[s:s + 1].strip() for s in starts[1:4]):
+            # a name in wide characters moves the columns: read from the right instead
+            return _groups(r"(\S+)\s+(?:[<>] )?(\S+)\s+(\S+)(?:\s+(?:winget|msstore))?\s*$", row)
+        app, have, want = (row[a:b].strip() for a, b in zip(starts[1:4], starts[2:4] + (starts[4:5] or [None])))
+        return app, have.lstrip("<> "), want
+    return parse
+
+
+def load_updates(path):
+    """(the saved record, why it could not be used or '')."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            st = json.load(fh)
+        if _day(st["since"]) and all(isinstance(i[k], str) for i in st["items"] for k in KEY):
+            return st, ""
+        return {"items": []}, "it is not a record of updates"
+    except FileNotFoundError:
+        return {"items": []}, ""
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return {"items": []}, f"{type(e).__name__}: {str(e)[:80]}"
+
+
+def resolve(it, today, lim):
+    """One update's class and state: OVERDUE, behind or held. `overdue_from` is the first day it is overdue, so that
+    the health check can tell on a day when no digest runs."""
+    slow = "major" if _major(it["have"], it["want"]) or DATABASES.match(_short(it["name"])) else "routine"
+    first, flagged = _day(it["first_seen"]), _day(it["flagged"])
+    it["cls"] = "security" if flagged else slow
+    due = first + datetime.timedelta(days=lim[slow])
+    if flagged:                             # its 7 days start when it is known to be a security fix
+        due = min(due, flagged + datetime.timedelta(days=lim["security"]))
+    it["text"] = f"seen {(today - first).days} day(s) ago"
+    kind, look = (it["hold"][0], _day(it["hold"][1])) if it["hold"] else ("", None)
+    if kind and not (look and look < first):         # a date from before this update was about an earlier one
+        it["overdue_from"] = look.isoformat() if look else ""
+        it["state"] = "OVERDUE" if look and look <= today else "held"
+        it["text"] += (f" · {kind}, but its date to decide again was {look}" if it["state"] == "OVERDUE"
+                       else f" · {kind}, look again {look}" if look
+                       else f" · {kind}" + (": past the limit, so does it still update itself?" if due <= today else ""))
+        it["text"] += " · ⚠ now a SECURITY fix: decide again" if flagged and it["state"] == "held" else ""
+    else:
+        it["overdue_from"] = due.isoformat()
+        it["state"] = "OVERDUE" if due <= today else "behind"
+        it["text"] += (f" · SECURITY, known for {(today - flagged).days} (limit {lim['security']} d)" if flagged
+                       else f" · {CLASS_WORD[slow]} (limit {lim[slow]} d)")
+    return it
+
+
+def updates_now(old, scan, nodes, all_nodes, today, lim):
+    """This run's updates, each with the clock it already had, plus those of a source that did not answer.
+    `all_nodes` is False when a row of the node list could not be read: a computer missing from it is then not gone."""
+    key = lambda i: tuple(i[k] for k in KEY)
+    before = {key(i): i for i in old["items"]}
+    # The daily run may have known of a security fix before this digest. Its date counts for apt alone, where a flag means
+    # that the fix is there: PyPI and npm flag what is installed, perhaps long before there is a release that fixes it.
+    alerted = load_security_state()["alerted"]
+    alerted = alerted if isinstance(alerted, dict) else {}
+    flagged = {(i["node"], i["method"], _short(i["pkg"])):
+               min(i["method"] == "apt" and _day(alerted.get(i["key"])) or today, today) for i in scan["items"]}
+    methods = {n["role"]: set(method_sets(n)[0]) | {"binary"} for n in nodes}
+
+    def earlier(it):
+        """The same update under another installed version: that version could not be read once ("-"), or a smaller
+        update was installed and the major one still waits."""
+        same = [i for i in before.values() if all(i[k] == it[k] for k in KEY[:3])
+                and ("-" in (i["have"], it["have"]) or _major(i["have"], str(i.get("want"))) and _major(it["have"], it["want"])
+                     and _first(i["have"]) == _first(it["have"]))]
+        return min(same, key=lambda i: str(i.get("first_seen")), default={})
+
+    def dated(it, was):
+        """The day it was first seen, and the day it was first known to be a security fix. Only a scan that answered
+        can take that back."""
+        first = min(_day(was.get("first_seen")) or today, today)              # a day in the future is no clock
+        since = flagged.get((it["role"], it["method"], _short(it["name"])))
+        kept = _day(was.get("flagged")) if key(was or it) == key(it) else None
+        if kept and (since or (it["role"], SECURITY_SOURCE.get(it["method"])) not in scan["checked"]):
+            since = min(kept, since or today)
+        return dict(it, first_seen=first.isoformat(), flagged=since.isoformat() if since else "")
+    out = {}
+    for it in ITEMS:
+        was = before.get(key(it)) or earlier(it)
+        it = dict(it, have=was["have"]) if was and it["have"] == "-" else it
+        out.setdefault(key(it), dated(it, was))
+    for k, it in before.items():
+        role, method, name = it["role"], it["method"], it["name"]
+        asked = method.split()[0] in methods[role] if role in methods else not all_nodes
+        silent = READ.get((role, method), {name})
+        if k not in out and asked and any(name == s or name.startswith(s + "/") for s in silent):
+            hold = hold_for(role, name) if it["have"] != "?" else None
+            out[k] = dict(dated(it, it), want=str(it.get("want", "?")), hold=hold, unread=True)
+    return [resolve(it, today, lim) for it in out.values()]
+
+
+def state_block(items, lim, since, trouble, errs, dry_run):
+    """The digest's first section."""
+    rank = {"security": 0, "major": 1, "routine": 2}
+    pick = lambda s: sorted((i for i in items if i["state"] == s),
+                            key=lambda i: (rank[i["cls"]], i["first_seen"], i["role"], i["name"]))
+    over, behind, held = pick("OVERDUE"), pick("behind"), pick("held")
+
+    def line(i):
+        what = i["name"] if i["have"] == "-" else f"{i['name']} {i['have']} → {i['want']}"
+        return f"    {i['role']} · {i['method']} · {what} · {i['text']}" + (" · not read this run" if i.get("unread") else "")
+    out = [f"== Waiting — {len(over)} OVERDUE · {len(behind)} within the limit · {len(held)} held by decision =="]
+    if trouble:
+        out.append(f"  ⚠ the record of first days could not be used ({trouble}): every clock starts again today")
+    if errs:
+        out.append(f"  ⚠ {errs} check(s) below could not answer: what they would have found is not counted here")
+    out.append(f"  OVERDUE ({len(over)}): update each, or record a decision with a date"
+               f" in {os.path.basename(DECISIONS_CONF)}" if over else "  OVERDUE: nothing")
+    out += [line(i) for i in over]
+    unread = [i for i in behind if i.get("unread")]
+    out.append(f"  Within the limit ({len(behind)}): listed below, by computer"
+               + (f", except {len(unread)} not read this run:" if unread else ""))
+    out += [line(i) for i in unread]
+    out += ([f"  HELD ({len(held)}): not in the lists below"] + [line(i) for i in held]) if held else []
+    out.append(f"  Limits: security {lim['security']} days · routine {lim['routine']} · major version or database"
+               f" {lim['major']}, from the day this checker first saw each one. It has been counting since {since}"
+               + (" (a dry run saves nothing)." if dry_run else "."))
+    return "\n".join(out), len(over)
+
+
+def save_updates(path, items, lim, since, today):
+    keep = KEY + ("want", "cls", "first_seen", "flagged", "state", "overdue_from")
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump({"since": since, "saved": today.isoformat(), "limits": lim,
+                   "items": [{k: i[k] for k in keep} for i in items]}, fh, indent=1)
+    os.replace(path + ".tmp", path)
+
+
 def check_node(node, refresh, refreshed=None):
     """Return (lines, count, errors) for one node across its methods.
     `refreshed` is refresh_indexes()'s result when the caller already refreshed (main does, before the
     security scan); with refresh=True and none given, this node's indexes are refreshed here first."""
     lines, count, errs = [], 0, []
     checked = method_sets(node)[0]
+
+    def put(label, rows, parse, shown=None, source="", silent=()):
+        """One source that answered: each update recorded, and listed unless a decision holds it. `silent`: the names
+        it could not answer for."""
+        nonlocal count
+        READ[(node["role"], source or m)] = set(silent)
+        left = [r for r in rows if not track(node["role"], source or m, parse(r), r)]
+        if left:
+            count += len(left)
+            lines.append(f"{label.format(n=len(left))}:")
+            lines.extend(f"  {l}" for l in (shown(left) if shown else left))
     if refresh and refreshed is None:
         refreshed = refresh_indexes([node], {node["role"]: True})
     refreshed = refreshed or {}
@@ -348,20 +615,19 @@ def check_node(node, refresh, refreshed=None):
             # command the status was the last stage's, the cask list's stderr was discarded, and a failed
             # run read as "current". ⚠ Homebrew's warnings are READ, not discarded (see brew_warnings).
             results = []
-            for label, flag in (("formulae", "--formula --verbose"), ("casks", "--cask")):
+            for label, flag in (("formulae", "--formula --verbose"), ("casks", "--cask --verbose")):
                 rc, out, err = run_on(node, f"command -v brew >/dev/null || exit 127; {BREW} outdated {flag}")
                 if rc in (124, 127):                     # brew absent, or a hung run: ask nothing more
                     errs.append(method_failed("brew" if rc == 127 else f"brew {label}", rc, err)); break
                 if rc != 0:
                     errs.append(method_failed(f"brew {label}", rc, err or out)); continue
                 errs += [e for e in brew_warnings(err) if e not in errs]
-                results.append((f"Homebrew {label}", out.strip()))
-            if not refresh and any(blob for _, blob in results):
+                results.append((label, out.strip(), untrusted_taps(err)))
+            if not refresh and any(blob for _, blob, _ in results):
                 lines.append("(brew index not refreshed — run with --refresh for exact counts)")
-            for label, blob in results:
-                items = [l for l in blob.splitlines() if l.strip()]
-                if items:
-                    count += len(items); lines.append(f"{label} ({len(items)}):"); lines += [f"  {l}" for l in items]
+            for label, blob, taps in results:
+                put("Homebrew " + label + " ({n})", [l for l in blob.splitlines() if l.strip()], parse_brew,
+                    source="brew cask" if label == "casks" else m, silent=taps)
         elif m == "npm":
             rc, out, err = run_on(node, "npm outdated -g")
             # Exit 1 means "something IS outdated" only when its table came with it: npm ALSO exits 1 on
@@ -370,9 +636,7 @@ def check_node(node, refresh, refreshed=None):
             failed = method_failed("npm", rc, err, ok=(0, 1) if table else (0,))
             if failed:
                 errs.append(failed); continue
-            items = [l for l in out.splitlines() if l.strip() and not l.startswith("Package")]
-            if items:
-                count += len(items); lines.append(f"npm globals ({len(items)}):"); lines += [f"  {l}" for l in items]
+            put("npm globals ({n})", [l for l in out.splitlines() if l.strip() and not l.startswith("Package")], parse_npm)
         elif m == "softwareupdate":
             rc, out, err = run_on(node, "softwareupdate -l 2>&1")
             failed = method_failed("softwareupdate", rc, out)
@@ -380,18 +644,17 @@ def check_node(node, refresh, refreshed=None):
                 errs.append(failed); continue
             # one update is a `* Label:` line AND its `Title:` line: count the labels, show both
             labels = [l for l in out.splitlines() if l.strip().startswith("*")]
-            shown = [l.strip() for l in out.splitlines() if l.strip().startswith(("*", "Title:"))]
-            if labels:
-                count += len(labels)
-                lines.append(f"macOS (softwareupdate — not auto-applied) ({len(labels)}):"); lines += [f"  {l}" for l in shown]
+            both = [l.strip() for l in out.splitlines() if l.strip().startswith(("*", "Title:"))]
+            _, ver, _ = run_on(node, "sw_vers -productVersion") if labels else (0, "", "")
+            ver = ver.strip() if re.fullmatch(r"\d+(\.\d+)*", ver.strip()) else "-"
+            put("macOS (softwareupdate — not auto-applied) ({n})", labels, lambda l: parse_macos(l, ver),
+                lambda left: both if len(left) == len(labels) else [l.strip() for l in left])
         elif m == "apt":
             rc, out, err = run_on(node, "apt list --upgradable")
             failed = method_failed("apt", rc, err)
             if failed:
                 errs.append(failed); continue
-            items = [l for l in out.splitlines() if l.strip() and not l.startswith("Listing")]
-            if items:
-                count += len(items); lines.append(f"apt upgradable ({len(items)}):"); lines += [f"  {l}" for l in items]
+            put("apt upgradable ({n})", [l for l in out.splitlines() if l.strip() and not l.startswith("Listing")], parse_apt)
         elif m == "uvtool":
             # Tools installed by a Python tool-installer are a classic blind spot: they sit
             # outside brew/npm/apt entirely, so nothing reports them stale. uv has no
@@ -402,7 +665,7 @@ def check_node(node, refresh, refreshed=None):
                 errs.append(failed); continue
             pairs = [(p_[0], p_[1].lstrip("v")) for p_ in
                      (l.split() for l in out.splitlines()) if len(p_) >= 2 and p_[1].startswith("v")]
-            behind = []
+            behind, silent = [], []
             for name, cur in pairs:
                 try:
                     latest = fetch_json(f"https://pypi.org/pypi/{name}/json", timeout=15)["info"]["version"]
@@ -411,11 +674,11 @@ def check_node(node, refresh, refreshed=None):
                     # do", and the tool it should have checked was never checked
                     errs.append(f"uvtool: PyPI lookup for {name} failed ({type(e).__name__}: {str(e)[:40]})"
                                 f" — {name} {cur} was not checked")
+                    silent.append(name)
                     continue
                 if latest != cur:
                     behind.append(f"{name} {cur} < {latest}")
-            if behind:
-                count += len(behind); lines.append(f"uv tools ({len(behind)}):"); lines += [f"  {b}" for b in behind]
+            put("uv tools ({n})", behind, lambda l: _groups(r"^(\S+) (\S+) < (\S+)", l), silent=silent)
         elif m == "pipx":
             # `--outdated` prints "name: current -> latest" per package. ⚠ It refuses `--short`
             # ("--outdated cannot be combined with --short", exit 1) — the old `--outdated --short`
@@ -424,19 +687,15 @@ def check_node(node, refresh, refreshed=None):
             failed = method_failed("pipx", rc, err)
             if failed:
                 errs.append(failed); continue
-            items = [l.strip() for l in out.splitlines() if " -> " in l]
-            if items:
-                count += len(items); lines.append(f"pipx ({len(items)}):"); lines += [f"  {l}" for l in items]
+            put("pipx ({n})", [l.strip() for l in out.splitlines() if " -> " in l],
+                lambda l: _groups(r"^(\S+?)(?: \[pinned\])?:?\s+(\S+)\s+->\s+(\S+)", l))
         elif m == "winget":
             rc, out, err = run_on(node, "winget upgrade --include-unknown --disable-interactivity")
             failed = winget_failed(rc, out, err)
             if failed:
                 errs.append(failed); continue
-            items = parse_winget(out)
-            if items:
-                count += len(items)
-                lines.append(f"winget ({len(items)}) — from cache: the source index cannot refresh without elevation:")
-                lines += [f"  {l}" for l in items]
+            put("winget ({n}) — from cache: the source index cannot refresh without elevation", winget_rows(out),
+                winget_parser(out))
         elif m == "manual":
             lines.append("MANUAL (not checked): " + MANUAL_HINT.get(node["os"], "check this node's native updater manually."))
     if not lines and not errs:
@@ -445,7 +704,7 @@ def check_node(node, refresh, refreshed=None):
                      else "current — nothing outdated")
     return lines, count, errs
 
-def parse_winget(out):
+def winget_rows(out):
     """Upgradable rows from `winget upgrade --disable-interactivity`: only the rows of the TABLE,
     i.e. after the dashed separator under its header, up to the "N upgrades available" summary.
     Everything before the separator — progress spinners, "Failed in attempting to update the
@@ -508,7 +767,7 @@ def binaries_block(nodes, reach):
         rows, errs = read_conf(BINARIES_CONF, 5)
         reg = {(r[0], r[1]): (r[2], r[3], r[4]) for r in rows}
         note = None
-    lines, count = ([note] if note else []), 0
+    lines, count, conf_ok = ([note] if note else []), 0, not errs
     for node in nodes:
         probe = binary_probe(node["os"], node.get("extra", ()))
         if not probe or not reach.get(node["role"]):
@@ -516,6 +775,7 @@ def binaries_block(nodes, reach):
         rc, out, err = run_on(node, probe, timeout=120)
         if rc == 124:
             errs.append(f"{node['role']}: binary discovery timed out"); continue
+        silent = set()
         home = next((l[len("#HOME="):].strip() for l in out.splitlines() if l.startswith("#HOME=")), "")
         found = sorted(l.strip() for l in out.splitlines() if l.strip() and not l.startswith("#HOME="))
         if rc != 0 and not found:
@@ -542,20 +802,25 @@ def binaries_block(nodes, reach):
             try:
                 latest = github_latest(source)
             except Exception as e:
+                silent.add(os.path.basename(path))
                 errs.append(f"{os.path.basename(path)}: upstream lookup failed ({type(e).__name__})"); continue
             if not latest:                       # an answer with no release in it is not "current"
+                silent.add(os.path.basename(path))
                 errs.append(f"{os.path.basename(path)}: upstream lookup for {source} returned no release tag"
                             " — not checked"); continue
             if not cur:
+                silent.add(os.path.basename(path))
                 lines.append(f"  UNREADABLE  {node['role']}: {path} — installed version unreadable; latest {latest}")
                 count += 1
-            elif cur != latest:
+            elif cur != latest and not track(node["role"], "binary", (os.path.basename(path), cur, latest), path):
                 lines.append(f"  {node['role']}: {os.path.basename(path)} {cur} -> {latest}   ({source})")
                 count += 1
         for full, (path, _) in mine.items():
             if full not in found:
                 lines.append(f"  MISSING     {node['role']}: {path} — registered but not found (removed? then unregister it)")
                 count += 1
+        if conf_ok:                              # a row that cannot be read may be the one with the clock
+            READ[(node["role"], "binary")] = silent
     if not lines and not errs:              # never "current" beside a lookup that could not answer
         lines.append("  every hand-placed binary is registered and current")
     return lines, count, errs
@@ -938,9 +1203,15 @@ def main(argv=None):
                     help="update the brew/apt package indexes first (brew update, sudo -n apt-get update)")
     ap.add_argument("--always", action="store_true", help="email even when nothing is outdated")
     ap.add_argument("--dry-run", action="store_true", help="print the digest; do not email")
+    ap.add_argument("--record", action="store_true",
+                    help="after an update pass: read everything and save what is still waiting; no email")
     ap.add_argument("--security", action="store_true",
                     help="daily mode: only the security classifiers; alert on NEW items; no digest")
     a = ap.parse_args(argv)
+    if a.record and (a.dry_run or a.security):
+        ap.error("--record saves what a full run finds: not with --dry-run or --security")
+    if not a.security:
+        limits()                            # a limit that is no number stops the run here, before any work
 
     nodes, conf_errs = load_nodes(a.config)
     reach = {n["role"]: reachable(n) for n in nodes}
@@ -949,7 +1220,14 @@ def main(argv=None):
     scan = security_scan(nodes, reach)
     if a.security:
         return security_run(scan, a.mailer, a.dry_run)
-    blocks, summary, any_updates, any_errs = [], [], False, bool(conf_errs)
+    ITEMS.clear()
+    READ.clear()
+    today = datetime.date.today()
+    record = UPDATE_STATE or os.path.join(os.path.dirname(os.path.abspath(os.path.expanduser(a.config))), "updates.state")
+    old, trouble = load_updates(record)
+    lim = limits(old.get("limits") if (a.record or a.dry_run) and isinstance(old.get("limits"), dict) else None)
+    unanswered = 0
+    blocks, summary, any_updates, any_errs = [], [], False, bool(conf_errs or trouble)
     sec_lines, sec_count, sec_errs = security_digest_block(scan)
     any_updates = any_updates or sec_count > 0
     any_errs = any_errs or bool(sec_errs)
@@ -967,6 +1245,7 @@ def main(argv=None):
             summary.append(f"{node['role']} skipped")
             continue
         lines, cnt, errs = check_node(node, a.refresh, refreshed)
+        unanswered += len(errs)
         any_updates = any_updates or cnt > 0
         any_errs = any_errs or bool(errs)
         unchecked = node_status(node)          # MANUAL / NOT CHECKED: never "current", never "ok"
@@ -1001,6 +1280,7 @@ def main(argv=None):
 
     # Binaries placed by hand — invisible to every package manager above.
     bin_lines, bin_count, bin_errs = binaries_block(nodes, reach)
+    unanswered += len(bin_errs)
     any_updates = any_updates or bin_count > 0
     any_errs = any_errs or bool(bin_errs)
     tag = f"{bin_count} finding(s)" if bin_count else ("ERROR" if bin_errs else "current")
@@ -1016,6 +1296,24 @@ def main(argv=None):
     blocks.append("\n".join([f"== Update decisions ({os.path.basename(DECISIONS_CONF)}) — {tag} =="]
                              + dec_lines + [f"  {e}  ⚠" for e in dec_errs]))
     summary.append(f"coverage {rec_count if rec_count else ('ERR' if rec_errs else 'ok')}")
+
+    # What waits, and for how long: first in the digest, last to be known.
+    since = old.get("since") or today.isoformat()
+    items = updates_now(old, scan, nodes, not conf_errs, today, lim)
+    waiting, overdue = state_block(items, lim, since, trouble, unanswered, a.dry_run)
+    blocks.insert(0, waiting)
+    summary.insert(0, f"{overdue} OVERDUE")
+    not_saved = ""
+    if not a.dry_run:
+        try:
+            save_updates(record, items, lim, since, today)
+        except OSError as e:
+            not_saved, any_errs = str(e), True
+            sys.stderr.write(f"fleet-update-check: the record was NOT saved: {e}\n")
+            blocks[0] += f"\n  ⚠ this record could not be saved ({e}): the clocks stand where the last saved run left them"
+    if a.record:
+        print(blocks[0])
+        return 1 if not_saved else 0
 
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     header = (f"Fleet update digest — {stamp}\n"
@@ -1044,23 +1342,30 @@ def main(argv=None):
             digest += f"\n\n(container image check failed to run: {e})\n"
 
     # fold the generalized install-method audit into the weekly digest (if the tool is installed)
+    # Exit 1 = a conflict; anything else but 0 = the audit FAILED — an error, never "a conflict" nor "none".
     audit_conflict = False
     audit = os.path.expanduser("~/.local/bin/fleet-install-audit")
     if os.path.exists(audit):
         try:
             ar = subprocess.run([audit, "--dry-run"], capture_output=True, text=True, timeout=240)
-            audit_conflict = ar.returncode != 0
+            audit_conflict = ar.returncode == 1
             digest += "\n\n" + "=" * 56 + "\n" + (ar.stdout or "(no audit output)")
+            if ar.returncode not in (0, 1):
+                any_errs = True
+                why = (ar.stderr or "").strip()[:200] or "(nothing on stderr)"
+                digest += f"\n  ⚠ install-method audit exited {ar.returncode}: {why}\n"
         except Exception as e:
+            any_errs = True
             digest += f"\n\n(install-method audit failed to run: {e})\n"
 
     if a.dry_run:
         print(digest); return 0
     any_errs = any_errs or container_errs
-    if not (any_updates or any_errs or audit_conflict or container_updates or a.always):
-        print("fleet-update-check: everything current, no errors, no install conflicts — no email sent.")
+    if not (overdue or any_updates or any_errs or audit_conflict or container_updates or a.always):
+        print("fleet-update-check: nothing to act on, no errors, no install conflicts — no email sent.")
         return 0
     tags = []
+    if overdue: tags.append(f"{overdue} OVERDUE")
     if any_updates: tags.append("updates available")
     if container_updates: tags.append("container images")
     if audit_conflict: tags.append("install conflicts")

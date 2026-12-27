@@ -18,6 +18,7 @@
 #                                                          finished, PROVED ok, recent? (README § Backups)
 #     backup-compare | <name> | <state file> | <max days>  backup-compare's weekly result: everything in the
 #                                                          store at the right size, and compared recently?
+#     updates | <name> | <state file> | <max days>        is an update past its limit? (guide example E10)
 #   Two directives change how a named check ALERTS:
 #     solo    | <name>      mails on its own; stays in the combined digest's body, but does not trigger it
 #     away    | <name>      its target may be away (a laptop): its unknowns never escalate to a failure
@@ -54,6 +55,9 @@ command | disk space | p=$(df -P "$HOME" | awk 'NR==2 {print $5+0}'); [ -n "$p" 
 
 # Turn this on once fleet-backup.conf names your folders and one backup has run (36 h allows one missed day):
 # backup | my backup | ~/.config/fleet-monitoring/fleet-backup.status | 36
+
+# Turn this on after the first weekly digest: red once an update has waited past its limit, or the digest stopped.
+# updates | updates overdue | ~/.config/fleet-monitoring/updates.state | 8
 
 # Examples, all off:
 # service | bridge daemon    | com.example.some-bridge

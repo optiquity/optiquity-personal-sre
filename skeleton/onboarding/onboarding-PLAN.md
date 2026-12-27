@@ -72,10 +72,10 @@ Put ✅ in front of a step when it is done, and say so in `STATUS.md`: the next 
 5. **What is out of date here, and is anything wrong?** Both of these only read and print, the first for up to a
    minute: `~/.local/bin/fleet-update-check --dry-run` and `~/.local/bin/fleet-local-check --dry-run`. Go through the
    list with the user: update now, later or never (Rule 11). A *later* or a *never* goes into
-   `fleet-update-decisions.conf`, with its reason and a date to look again. A program listed as UNREGISTERED goes
-   into `fleet-binaries.conf`, as `local` if an app put it there and updates it. Both files are in this repo, under
-   `home/`, in `fleet-monitoring/`. One error is expected at the top until step 7: the daily security check isn't
-   scheduled yet.
+   `fleet-update-decisions.conf`, with its reason and a date to look again: without a date it holds nothing. A program
+   listed as UNREGISTERED goes into `fleet-binaries.conf`, as `local` if an app put it there and updates it. Both
+   files are in this repo, under `home/`, in `fleet-monitoring/`. One error is expected near the top until step 7: the
+   daily security check isn't scheduled yet.
 6. **A backup, and one file back from it.** Ask which folders the user could not replace, and which disk or share to
    copy them to; make a folder for the archives there. Fill in `fleet-backup.conf` (beside the two files above), and
    bring it over as in step 4. Run `~/.local/bin/fleet-backup --dry-run`, and with their ok the same without
@@ -97,7 +97,8 @@ Put ✅ in front of a step when it is done, and say so in `STATUS.md`: the next 
      ```
      The email must arrive. Then delete the two files.
    - Turn on the `backup` line in `local-checks.conf` (in this repo, brought over as in step 4), so a backup
-     that fails or stops is noticed.
+     that fails or stops is noticed. After the first weekly digest, turn on the `updates` line too: it turns red when
+     an update has waited past its limit.
    - With approval (Rule 1), the schedules: on macOS
      `<framework-dir>/skeleton/monitoring/bootstrap-monitoring.sh --timers-only`; on Linux, timers of your own
      (`platforms/linux.md`). On a Mac, run the backup once from its timer while the user is at the screen, as that

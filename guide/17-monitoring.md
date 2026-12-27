@@ -447,19 +447,19 @@ fails.*
 
 ```sh
 python3 skeleton/monitoring/tests/test_tools.py            # first: the tests on the tools as they are
-python3 skeleton/monitoring/tests/test_tools.py --mutants  # then: 55 defects, one at a time, in copies of the tools
+python3 skeleton/monitoring/tests/test_tools.py --mutants  # then: 82 defects, one at a time, in copies of the tools
 ```
 
 The second takes a minute or two and prints a line per defect, such as:
 
 ```
   caught      a stale ok accepted  (fleet-local-check, BackupReadBack)
-55 planted defects, 0 survived
+82 planted defects, 0 survived
 ```
 
-Know what that proves. The defects are in three of the starter tools, `fleet-local-check`, `backup-compare` and
-`fleet-backup`; the other monitoring tools have none. *Caught* means that some check in the named group failed, not
-that the one you would expect did. And run the plain tests first: a suite that already fails would catch everything.
+Know what that proves. The defects are in four of the starter tools, `fleet-local-check`, `fleet-update-check`,
+`backup-compare` and `fleet-backup`; the other monitoring tools have none. *Caught* means that some check in the named
+group failed, not that the one you would expect did. And run the plain tests first: a suite that already fails would catch everything.
 
 ### Run every test every night
 
@@ -651,8 +651,8 @@ them apart — which depends on the install method, because each has a different
 **The shape that works:**
 
 - **A daily, security-only run that alerts on *new* items**, once each. Nothing new, no mail; state is
-  saved only after the mail goes out, so a failed send is retried. The weekly digest opens with a
-  security section.
+  saved only after the mail goes out, so a failed send is retried. The weekly digest has a
+  security section near the top.
 - **Every digest names the methods with no security signal.** By package count the unflagged side is
   often the larger one — a Mac's Homebrew alone — so "no security flag" must never read as "no security
   problem". This is principle 11's *exclusions are visible*, applied to a blind spot you cannot close.

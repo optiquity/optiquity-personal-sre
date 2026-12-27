@@ -37,7 +37,7 @@ The worked narrative is **[`guide/examples/E16-fleet-health-and-alerting.md`](..
 | `fleet-update-decisions.conf.template` | update decisions with a reason and a revisit date |
 | `fleet-composes.conf.template` | the compose stacks to check for image updates (reconciled against discovery) |
 | `fleet-nodes.conf.template` | your node inventory (`role | ssh-target | os | methods [| discovery folders]`) |
-| `local-checks.conf.template` | typed local checks (`service`, `mount`, `http`, `command`, `hash`, `synclag`, `prompts`, `settings`, `backup`, `backup-compare`) and the `solo` / `away` directives |
+| `local-checks.conf.template` | typed local checks (`service`, `mount`, `http`, `command`, `hash`, `synclag`, `prompts`, `settings`, `backup`, `backup-compare`, `updates`) and the `solo` / `away` directives |
 | `fleet-backup.conf.template` | what `fleet-backup` copies, where to, and how many archives it keeps |
 | `backup-compare.conf.template` | what `backup-compare` compares: the source, the store, the AWS profile it lists with, the backup's filter file |
 | `managed-settings.conf.template` | the settings registry the `settings` check reads: the readers, the row format, examples |
@@ -84,6 +84,21 @@ skipped, not an error: a laptop asleep is normal.
 
 The digest answers two questions. The weak one is *"is anything I check out of date?"*. The one
 that matters is *"what is installed that **nothing** checks?"*
+
+And it opens with a third: *"what has waited too long?"*
+
+- **How long an update may wait.** A security fix is **OVERDUE** after 7 days, a routine update after 30, a major version
+  or a database after 60. `FLEET_LIMIT_SECURITY`, `FLEET_LIMIT_ROUTINE` and `FLEET_LIMIT_MAJOR` change the numbers
+  (set them where the digest runs: for a timer, in its plist or unit; `--record` and `--dry-run` use the last digest's).
+  The days count from when this checker **first saw** that the installed version was behind, so a newer release does
+  not start them again, and every package manager is covered without looking up release dates. It cannot know how long
+  an update had waited before the first digest, and the digest says since when it has been counting. The days are kept
+  in `updates.state`, beside the node list; if that file is lost, they all start again from that day.
+  - An update clears it, or a decision with a date: a held update leaves the lists and comes back on that date.
+  - Turn on the `updates` row in `local-checks.conf` after the first weekly digest. It turns red the day something
+    becomes overdue, and when the digest itself has stopped.
+  - After an update pass, `fleet-update-check --record` reads everything again and saves it, without an email.
+  - Not covered: container images, which have a revisit date on their pin instead, and anything checked by hand.
 - **Coverage.** Declared methods are reconciled against what is actually installed:
   - **UNDECLARED:** installed, but nothing checks it.
   - **NO CHECKER:** declared, but the tool has no code for it. It is never reported as
@@ -97,8 +112,10 @@ that matters is *"what is installed that **nothing** checks?"*
   may be absolute or `~/…` (the node's own home folder).
 - **Decisions** (`fleet-update-decisions.conf`): what you decided not to take, and why. One whose
   revisit date has passed is flagged again. A hold with **no** revisit date (`-` on any decision but
-  `self-updating`) is accepted but listed every run as `NO REVISIT DATE`: a hold with no date is one
-  nobody revisits.
+  `self-updating`) is accepted but listed every run as `NO REVISIT DATE`, and it holds nothing: the update stays in
+  the lists and becomes overdue like any other. A row matches the update's name; for `winget` that is the Id, and
+  for macOS its name with the major version, such as `macOS 27`. What a row holds is listed under HELD. If your
+  update isn't there, the name doesn't match, or the date is missing or past.
 - **Nodes nobody checks** read as such: a node whose only method is `manual` shows `MANUAL (not
   checked)` in its header and `MANUAL` in the summary, and one with no method this tool can check shows
   `NOT CHECKED` (`NOT-CHECKED` in the summary) — never "current" or "ok".
@@ -133,7 +150,7 @@ A malformed row in any of these files is reported, never skipped.
 
 `fleet-update-check --security` (daily, from `fleet-security-check.plist.template`; `bootstrap-monitoring.sh
 --with-timer` loads it) runs only the security classifiers and sends **one** Alert listing the **new** items;
-nothing new, no mail. The weekly digest opens with a **Security-relevant** section. Sources with a signal:
+nothing new, no mail. The weekly digest has a **Security-relevant** section near the top. Sources with a signal:
 `apt` (the distribution's `-security` suite, matched for any release) · `uvtool` and `pipx` (PyPI's known
 vulnerabilities **of the installed version**, withdrawn advisories ignored) · `npm` globals (OSV). Every
 other declared method is **named** as unflaggable in every digest and alert, so "no flag" never reads as
@@ -278,6 +295,9 @@ it reaches a shell. One round trip per node; a value that is not there is **drif
 names the platform defines — kernel settings, units, Windows services — a missing name is unknown: the
 reader no longer matches); a node that does not answer is unknown. Template and reader list: `managed-settings.conf.template`. The `mount` probe stats the
 mount point in a child process with a time limit, so a dead server cannot freeze the checker.
+
+**`updates | <name> | <state file> | <max days>`** reads what `fleet-update-check` saved: red from the first day an
+update is overdue, naming it, and red when the last digest is older than `<max days>` (8 for a weekly one).
 
 Every check has **three outcomes**: OK, FAIL, or **UNKNOWN**, when the probe itself could not
 answer (a timeout, an unreadable mount table, a `command` exiting 3). An unknown keeps the previous

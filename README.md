@@ -69,7 +69,7 @@ bash scripts/grep-guard.sh --self-test
 grep-guard self-test: ALL 154 PASS
 ```
 
-**2. Monitoring that has been seen to fail.** It breaks copies of three of the health tools in 55 ways, one at a time,
+**2. Monitoring that has been seen to fail.** It breaks copies of four of the health tools in 82 ways, one at a time,
 and shows that the tests notice each. A minute or two.
 
 ```sh
@@ -78,7 +78,7 @@ python3 skeleton/monitoring/tests/test_tools.py --mutants
 ```
   caught      an empty source read as all backed up  (backup-compare, …)
   …
-55 planted defects, 0 survived
+82 planted defects, 0 survived
 ```
 
 **3. The repo you would start with:** the rules your assistant follows, a project list, a scan for secrets, a few
@@ -99,7 +99,7 @@ cd ~/try-personal-sre/home && python3 *dot_local/*bin/executable_fleet-update-ch
   --config *dot_config/fleet-monitoring/fleet-nodes.conf
 ```
 
-It starts with one error, *the daily security run has never recorded a run*: true, since nothing is scheduled yet.
+Near the top is one error, *the daily security run has never recorded a run*: true, since nothing is scheduled yet.
 
 **Rather read a story first?** [Four causes, all wrong](guide/03a-case-four-wrong-causes.md) shows what the rules
 stopped on a bad day, and what they didn't. [One complete project](guide/examples/B21-offsite-backup/README.md) shows

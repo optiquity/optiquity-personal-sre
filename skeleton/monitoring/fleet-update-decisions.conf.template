@@ -6,11 +6,15 @@
 # but "not now" must not silently become "never". Every decision is listed in the digest, and one
 # whose revisit date has passed is flagged REVISIT DUE.
 #
+# An update that a row here names leaves the digest's lists and is shown under HELD, until its date. Then it is OVERDUE.
+#
 #   role | item | decision | reason | revisit
+#     item       the update's name; for `owner/tap/tool`, `tool` is enough. For winget it is the Id, and for macOS its
+#                name with the major version, such as `macOS 27`. The digest lists what a row holds under HELD.
 #     decision   your word for it: frozen · declined · self-updating · pinned · retiring …
 #     revisit    YYYY-MM-DD. A hold carries a revisit date. `-` (no date) is accepted, but on any
 #                decision other than `self-updating` it is listed in every digest as NO REVISIT DATE
-#                (a finding, not an error): a hold with no date is one nobody revisits. A
+#                (a finding, not an error), and it holds nothing: the update stays in the lists. A
 #                self-updating app needs no date, so `-` is fine there — but read its running version
 #                in each update pass (guide E10): one set to ask first falls behind unseen.
 #

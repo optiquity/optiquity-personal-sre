@@ -3,6 +3,23 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-26 — updates that have waited too long
+
+A weekly list of updates teaches its reader to skim it. `fleet-update-check` now remembers the day it first saw each one:
+
+- **The digest opens with what is overdue:** a security fix after 7 days, a routine update after 30, a major version or a
+  database after 60.
+- **A new health check, `updates`,** turns red the day something becomes overdue, or when the digest has stopped.
+- **A decision with a date takes an update off the list** until that date. Before, a declined update was listed every
+  week all the same.
+- `fleet-local-check` and `fleet-install-audit` exit 2 when their settings file is missing. It was 1, the same as *a check
+  failed*, and the digest then reported an install conflict.
+
+**If you copied the tools,** copy `fleet-update-check`, `fleet-local-check` and `fleet-install-audit` again. The clocks
+start at the first weekly digest after that; then add the `updates` row from `local-checks.conf.template`. **Give every
+hold in `fleet-update-decisions.conf` a date:** without one it no longer holds anything. A `self-updating` row needs none:
+its updates now leave the lists too, and are shown under HELD.
+
 ## 2026-12-26 — four lessons from the week
 
 - `guide/17-monitoring.md`: a drive that is slower than its neighbours, weeks before its first error; and replaying a

@@ -26,7 +26,7 @@ Two intended triggers: after any install (a launchd WatchPaths / systemd .path u
 `--local`) and weekly (fleet-update-check folds it into the digest). Emails via fleet-mail,
 STATE-DEDUPED (only when a conflict appears or clears); state is saved only AFTER the email is sent,
 so a failed send is retried next run rather than forgotten.
-Exit 0 clean · 1 conflicts (a malformed node line counts as one) · 3 the email failed to send (state kept; next run retries).
+Exit 0 clean · 1 conflicts (a malformed node line counts as one) · 2 no node config · 3 the email failed to send (state kept; next run retries).
 Environment: $FLEET_MAILER, $FLEET_NODES, $FLEET_INSTALL_AUDIT_STATE (state file).
 """
 import argparse, json, os, subprocess, sys
@@ -101,7 +101,8 @@ def load_nodes(path):
     """(nodes, errors). A malformed line is REPORTED, never skipped: a node that silently drops out
     of the audit looks exactly like a node with nothing installed twice."""
     if not os.path.isfile(path):
-        sys.exit(f"fleet-install-audit: node config not found: {path}  (copy fleet-nodes.conf.template)")
+        print(f"fleet-install-audit: node config not found: {path}  (copy fleet-nodes.conf.template)", file=sys.stderr)
+        sys.exit(2)                              # not 1, which means a conflict
     nodes, errors = [], []
     for num, line in enumerate(open(path), 1):
         line = line.strip()

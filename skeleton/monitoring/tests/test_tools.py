@@ -1212,7 +1212,9 @@ class UpdateCheckRegistry(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="fleet-uc-test-")
-        self.uc = load(os.path.join(TOOLS, "fleet-update-check"), "fleet_update_check_under_test")
+        self.uc = load(UPDATE_CHECK, "fleet_update_check_under_test")
+        self.uc.DECISIONS_CONF = os.path.join(self.tmp, "no-decisions.conf")      # never this computer's own
+        self.uc.UPDATE_STATE = os.path.join(self.tmp, "updates.state")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -1456,7 +1458,7 @@ class UpdateCheckRegistry(unittest.TestCase):
         self.assertEqual(uc.check_node(self.node(["apt"]), False)[1], 1)
 
     def test_winget_parser(self):
-        rows = self.uc.parse_winget(WINGET_FIXTURE)
+        rows = self.uc.winget_rows(WINGET_FIXTURE)
         self.assertEqual(len(rows), 2, rows)
         self.assertTrue(rows[0].startswith("Some Editor"))
 
@@ -1675,13 +1677,505 @@ class UpdateCheckRegistry(unittest.TestCase):
         self.assertEqual((count, errs), (1, []), "a finding, not an error that blocks the run")
 
 
+class UpdateLimits(Sandbox):
+    """How long an update may wait — main() in-process on days the test picks; the shell and the network replaced."""
+
+    def setUp(self):
+        super().setUp()
+        uc = self.uc = load(UPDATE_CHECK, "fleet_update_check_limits")
+        for name in ("UPDATE_STATE", "DECISIONS_CONF", "BINARIES_CONF", "SECURITY_STATE"):
+            setattr(uc, name, os.path.join(self.tmp, name.lower()))
+        self.nodes = "laptop | local | macos | brew\n"
+        self.brew = "tool (1.0) < 1.1"
+        self.answers = {}                         # extra answers: {part of a command: (rc, out, err)}
+        self.run_on(0, "--record")
+
+    def run_on(self, day, *args):
+        """main() on day <day> -> (exit code, what it printed, the body it mailed or '')."""
+        uc, start = self.uc, datetime.date(2030, 1, 1)
+
+        class Day(datetime.date):
+            @classmethod
+            def today(cls):
+                return start + datetime.timedelta(days=day)
+
+        def answer(node, cmd, timeout=300):
+            if "outdated --formula" in cmd and not getattr(self, "brew_formulae", False):
+                return (0, self.brew, "") if self.brew is not None else (1, "", "Error: broken")
+            return next((v for k, v in self.answers.items() if k in cmd), (0, "", ""))
+        uc.datetime = types.SimpleNamespace(date=Day, datetime=datetime.datetime, timedelta=datetime.timedelta)
+        uc.run_on = answer
+        uc.reachable = lambda node: node["role"] not in getattr(self, "asleep", ())
+        uc.fetch_json = lambda url, *a, **k: self.pypi(url)
+        write(os.path.join(self.tmp, "nodes"), self.nodes)
+        out, err, before = io.StringIO(), io.StringIO(), len(self.mails())
+        with mock.patch.dict(os.environ, HOME=self.home), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = uc.main(["--config", os.path.join(self.tmp, "nodes"), "--mailer", self.fake, *args])
+            except SystemExit as e:
+                rc = e.code
+        self.err, sent = err.getvalue(), self.mails()[before:]
+        self.assertLessEqual(len(sent), 1)
+        self.subject = sent[0]["subject"] if sent else ""
+        return rc, out.getvalue(), sent[0]["argv"][sent[0]["argv"].index("--body") + 1] if sent else ""
+
+    def pypi(self, url):
+        """PyPI, with nothing vulnerable but its canary: `latest` = {tool: its newest release, or None: no answer}."""
+        name = url.split("/pypi/")[1].split("/")[0]
+        if getattr(self, "latest", {}).get(name, "1.1") is None:
+            raise OSError("no route")
+        return {"info": {"version": getattr(self, "latest", {}).get(name, "1.1")},
+                "vulnerabilities": [{"id": "X"}] if (name in ("requests", getattr(self, "vulnerable", ""))) else []}
+
+    def item(self, name="tool"):
+        found = [i for i in read_json(self.uc.UPDATE_STATE)["items"] if i["name"] == name]
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def decide(self, *rows):
+        write(self.uc.DECISIONS_CONF, "\n".join(rows) + "\n")
+
+    def test_each_manager_row_is_read(self):
+        uc = self.uc
+        cases = [(uc.parse_brew, "tool (1.0, 1.1) < 1.2", ("tool", "1.1", "1.2")),
+                 (uc.parse_brew, "app (24.0,9) != 25.1,3", ("app", "24.0,9", "25.1,3")),
+                 (uc.parse_brew, "tool", None),
+                 (uc.parse_npm, "@scope/tool  1.0.0  1.0.4  2.0.0  node_modules/@scope/tool  global",
+                  ("@scope/tool", "1.0.0", "2.0.0")),
+                 (uc.parse_apt, "libfoo/stable,stable-security 1.2-3 arm64 [upgradable from: 1.2-1]",
+                  ("libfoo", "1.2-1", "1.2-3")),
+]
+        table = ("Name                 Id                Version        Available Source\n" + "-" * 70 + "\n"
+                 "Some Editor 2024     Example.Editor    1.86.0         1.87.2    winget\n"
+                 "Old Thing            Example.Thing     < 3.1          3.2       winget\n"
+                 "Store App            9NBLGGH4NNS1      1.0            2.0       msstore\n"
+                 "Two Builds           Example.Builds    2.47.0 (x64)   2.48.0    winget\n"
+                 "Shifted by a wide name  Example.Wide   1.0            2.0       winget\n")
+        read = uc.winget_parser(table)
+        self.assertEqual([read(r) for r in uc.winget_rows(table)],
+                         [("Example.Editor", "1.86.0", "1.87.2"), ("Example.Thing", "3.1", "3.2"),
+                          ("9NBLGGH4NNS1", "1.0", "2.0"), ("Example.Builds", "2.47.0 (x64)", "2.48.0"),
+                          ("Example.Wide", "1.0", "2.0")])
+        for parse, row, want in cases:
+            with self.subTest(row=row):
+                self.assertEqual(parse(row), want)
+        for label, want in (("* Label: macOS Example 15.2-24C101", ("macOS Example 15", "15.1", "15.2")),
+                            ("* Label: macOS 16.0-25A1", ("macOS 16", "15.1", "16.0")),
+                            ("* Label: Command Line Tools for Xcode-16.2", ("Command Line Tools for Xcode-16.2", "-", "-"))):
+            self.assertEqual(uc.parse_macos(label, "15.1"), want)
+
+    def test_a_row_it_cannot_read_is_still_an_update(self):
+        self.brew = "tool, in a format nobody has seen"
+        self.run_on(0, "--record")
+        rc, out, body = self.run_on(30)
+        self.assertIn("1 OVERDUE", self.subject)
+        self.assertIn("tool, in a format nobody has seen", body, "listed under its computer as it came")
+
+    def test_a_newer_release_does_not_start_the_clock_again(self):
+        self.brew = "tool (1.0) < 1.4"
+        rc, out, body = self.run_on(29)
+        self.assertIn("0 OVERDUE · 1 within the limit", body)
+        self.brew = "tool (1.0) < 1.5"
+        rc, out, body = self.run_on(30)
+        self.assertEqual(rc, 0)
+        self.assertIn("1 OVERDUE", self.subject)
+        self.assertIn("    laptop · brew · tool 1.0 → 1.5 · seen 30 day(s) ago · routine (limit 30 d)", body)
+        self.assertIn("counting since 2030-01-01", body)
+        self.assertEqual(self.item()["overdue_from"], "2030-01-31")
+
+    def test_an_update_installed_ends_its_clock(self):
+        self.brew = "tool (1.1) < 1.2"
+        self.run_on(29)
+        rc, out, body = self.run_on(30)
+        self.assertIn("0 OVERDUE", body)
+        self.assertEqual(self.item()["first_seen"], "2030-01-30")
+        self.brew = ""
+        rc, out, body = self.run_on(31)
+        self.assertEqual((body, read_json(self.uc.UPDATE_STATE)["items"]), ("", []), "nothing waits: no email")
+
+    def test_a_major_version_or_a_database_may_wait_longer(self):
+        slow = ["postgresql@17", "mysql", "mariadb@11", "mongodb-community", "redis", "valkey"]
+        self.brew = ("major (1.9) < 2.0\nepoch (5:28.1) < 5:29.0\ncalendar (2029.12) < 2030.1\ntool (1.0) < 1.1\n"
+                     + "\n".join(f"{d} (17.1) < 17.2" for d in slow))
+        self.run_on(40)
+        rc, out, body = self.run_on(99)
+        for name, state in [("calendar", "OVERDUE"), ("tool", "OVERDUE")] + [(n, "behind") for n in slow + ["major", "epoch"]]:
+            self.assertEqual(self.item(name)["state"], state, name)
+        rc, out, body = self.run_on(100)
+        self.assertEqual(self.item("major")["state"], "OVERDUE")
+        self.assertIn("major version or database (limit 60 d)", body)
+
+    def test_a_security_fix_has_seven_days_from_when_it_is_known(self):
+        self.nodes = "gateway | local | linux | apt\n"
+        plain = "Listing...\nlibfoo/stable 1.2 arm64 [upgradable from: 1.0]\n"
+        flagged = plain.replace("/stable", "/stable-security")
+        self.answers = dict(UpdateCheckRegistry.APT_OK, **{"apt list --upgradable": (0, plain, "")})
+        self.run_on(0, "--record")
+        self.answers["apt list --upgradable"] = (0, flagged, "")
+        rc, out, body = self.run_on(20)
+        self.assertEqual((self.item("libfoo")["state"], self.item("libfoo")["overdue_from"]), ("behind", "2030-01-28"))
+        # a scan that cannot answer has not cleared the flag
+        self.answers.update({"grep -rhE": (0, "", ""), "apt list --upgradable": (0, plain, "")})
+        rc, out, body = self.run_on(27)
+        self.assertIn("libfoo 1.0 → 1.2 · seen 27 day(s) ago · SECURITY, known for 7 (limit 7 d)", body)
+        self.assertIn("1 OVERDUE", self.subject)
+
+    def test_a_major_version_keeps_its_clock_while_smaller_updates_go_in(self):
+        self.brew = "tool (1.1) < 2.0"
+        self.run_on(0, "--record")
+        self.brew = "tool (1.2) < 2.1"
+        self.run_on(25)
+        self.assertEqual(self.item()["first_seen"], "2030-01-01")
+        self.brew = "tool (2.1) < 3.0"
+        self.run_on(50)
+        self.assertEqual(self.item()["first_seen"], "2030-02-20", "the major one went in: the next is a new update")
+
+    def test_the_security_days_count_from_the_daily_alert(self):
+        self.nodes, self.brew = "gateway | local | linux | apt\n", ""
+        self.answers = dict(UpdateCheckRegistry.APT_OK, **{"apt list --upgradable": (
+            0, "libfoo/stable-security 1.2 arm64 [upgradable from: 1.0]\n", "")})
+        self.run_on(1, "--security")
+        self.run_on(7)
+        self.assertEqual((self.item("libfoo")["flagged"], self.item("libfoo")["overdue_from"]), ("2030-01-02", "2030-01-09"))
+
+    def test_a_flag_older_than_its_fix_starts_no_clock(self):
+        """PyPI flags the installed version, here 59 days before a release fixes it."""
+        self.nodes, self.brew, self.vulnerable, self.latest = "laptop | local | macos | uvtool\n", "", "tool", {"tool": "1.0"}
+        self.answers = {"uv tool list": (0, "tool v1.0\n- tool\n", "")}
+        self.run_on(1, "--security")
+        self.run_on(53)
+        self.latest = {"tool": "1.1"}
+        self.run_on(60)
+        self.assertEqual((self.item()["cls"], self.item()["state"], self.item()["flagged"]), ("security", "behind", "2030-03-02"))
+
+    def test_a_security_flag_is_for_one_manager_and_ends_when_withdrawn(self):
+        self.nodes, self.vulnerable = "laptop | local | macos | brew,uvtool\n", "tool"
+        self.answers = {"uv tool list": (0, "tool v1.0\n- tool\n", "")}
+        self.run_on(0)
+        flagged = lambda: {i["method"]: i["flagged"] for i in read_json(self.uc.UPDATE_STATE)["items"]}
+        self.assertEqual(flagged(), {"brew": "", "uvtool": "2030-01-01"})
+        self.vulnerable = ""
+        self.run_on(1)
+        self.assertEqual(flagged(), {"brew": "", "uvtool": ""}, "the scan answered, and no longer flags it")
+
+    def test_a_security_flag_never_gives_an_update_more_time(self):
+        self.nodes = "gateway | local | linux | apt\n"
+        self.answers = dict(UpdateCheckRegistry.APT_OK, **{"apt list --upgradable": (
+            0, "Listing...\nlibfoo/stable 1.2 arm64 [upgradable from: 1.0]\n", "")})
+        self.run_on(0, "--record")
+        self.answers["apt list --upgradable"] = (0, "libfoo/stable-security 1.2 arm64 [upgradable from: 1.0]\n", "")
+        self.run_on(29)
+        self.assertEqual(self.item("libfoo")["overdue_from"], "2030-01-31")
+
+    def test_a_dated_decision_holds_an_update_until_its_date(self):
+        self.decide("laptop | tool | declined | waiting for a fix | 2030-03-01")
+        rc, out, body = self.run_on(40)
+        self.assertEqual(body, "", "a held update alone sends no email")
+        rc, out, body = self.run_on(40, "--always")
+        self.assertIn("0 OVERDUE · 0 within the limit · 1 held by decision", body)
+        self.assertIn("tool 1.0 → 1.1 · seen 40 day(s) ago · declined, look again 2030-03-01", body)
+        self.assertIn("== laptop (macos) — current ==", body)
+        self.assertNotIn("Homebrew formulae", body, "it leaves the list below")
+        rc, out, body = self.run_on(59)                      # 2030-03-01
+        self.assertIn("1 OVERDUE", self.subject)
+        self.assertIn("declined, but its date to decide again was 2030-03-01", body)
+        self.assertIn("Homebrew formulae (1)", body, "back in the list below")
+
+    def test_what_holds_an_update_and_what_does_not(self):
+        cases = [("laptop | tool | declined | no date | -", "tool", "behind"),
+                 ("laptop | tool | self-updating | updates itself | -", "tool", "held"),
+                 ("server | tool | declined | another computer | 2031-01-01", "tool", "behind"),
+                 ("laptop | node | declined | not its types | 2031-01-01", "@types/node", "behind"),
+                 ("laptop | Tool | declined | a tap's name in front | 2031-01-01", "example/tap/tool", "held")]
+        for row, name, state in cases:
+            with self.subTest(row=row, name=name):
+                self.decide(row)
+                self.brew = f"{name} (1.0) < 1.1"
+                self.run_on(1)
+                self.assertEqual(self.item(name)["state"], state)
+
+    def test_of_several_decisions_the_last_date_counts(self):
+        self.decide("laptop | tool | declined | first | 2030-01-10", "laptop | tool | declined | again | 2030-03-01",
+                    "laptop | tool | self-updating | and this | -")
+        self.run_on(20)
+        self.assertEqual((self.item()["state"], self.item()["overdue_from"]), ("held", "2030-03-01"))
+
+    def test_an_old_decision_does_not_make_a_new_update_overdue(self):
+        self.decide("laptop | tool | declined | that was 1.1 | 2030-01-10")
+        self.brew = "tool (1.1) < 1.2"
+        self.run_on(20)
+        self.assertEqual((self.item()["state"], self.item()["overdue_from"]), ("behind", "2030-02-20"))
+
+    def test_a_pinned_pipx_tool_can_be_held(self):
+        self.decide("laptop | tool | pinned | the next one breaks it | 2031-01-01")
+        self.nodes, self.brew = "laptop | local | linux | pipx\n", ""
+        self.answers = {"pipx list --outdated": (0, "tool [pinned]: 1.0 -> 1.1", "")}
+        self.run_on(0)
+        self.assertEqual(self.item()["state"], "held")
+
+    def test_a_row_it_cannot_read_is_never_held(self):
+        self.decide("gateway | libfoo/stable | declined | not used | 2031-01-01")
+        self.nodes, self.brew = "gateway | local | linux | apt\n", ""
+        self.answers = {"apt list --upgradable": (0, "openssl/stable 1.2 arm64 [another language: 1.0]\n", "")}
+        self.run_on(0)
+        self.assertEqual(self.item("openssl/stable")["state"], "behind")
+
+    def test_a_self_updater_that_stopped_updating_is_asked_about(self):
+        self.decide("laptop | tool | self-updating | updates itself | -")
+        rc, out, body = self.run_on(29, "--always")
+        self.assertNotIn("does it still update itself?", body)
+        rc, out, body = self.run_on(30, "--always")
+        self.assertIn("self-updating: past the limit, so does it still update itself?", body)
+        self.assertIn("0 OVERDUE", body)
+
+    def test_a_held_update_that_becomes_a_security_fix_says_so(self):
+        self.nodes = "gateway | local | linux | apt\n"
+        self.answers = dict(UpdateCheckRegistry.APT_OK, **{"apt list --upgradable": (
+            0, "libfoo/stable-security 1.2 arm64 [upgradable from: 1.0]\n", "")})
+        self.decide("gateway | libfoo | declined | not used | 2031-01-01")
+        rc, out, body = self.run_on(0)
+        self.assertIn("declined, look again 2031-01-01 · ⚠ now a SECURITY fix: decide again", body)
+
+    def test_a_source_that_does_not_answer_keeps_its_clocks(self):
+        self.nodes += "server | local | macos | brew\n"
+        self.run_on(0, "--record")
+        self.brew = None                                       # every brew list fails
+        rc, out, body = self.run_on(30)
+        self.assertIn("2 OVERDUE", self.subject)
+        self.assertIn("server · brew · tool 1.0 → 1.1 · seen 30 day(s) ago · routine (limit 30 d) · not read this run", body)
+        self.assertIn("check(s) below could not answer", body)
+        self.brew, self.asleep = "", ("server",)               # the laptop is updated; the server sleeps
+        rc, out, body = self.run_on(31)
+        self.assertIn("1 OVERDUE", self.subject)
+        self.assertEqual(self.item()["role"], "server")
+        self.run_on(32)
+        self.assertEqual(self.item()["first_seen"], "2030-01-01", "still the first day, after two runs without an answer")
+
+    def test_every_source_keeps_its_clock_until_it_answers(self):
+        """For each source: seen on day 0, no answer on day 25 or 35, then an answer without it."""
+        table = "Name       Id           Version   Available Source\n" + "-" * 50 + "\n"
+        down = (1, "", "Error: no route")
+        cases = {  # method: (os, part of its command, an answer with the update, a failed one, one without it)
+            "brew": ("macos", "outdated --formula", (0, "tool (1.0) < 1.1", ""), down, (0, "", "")),
+            "brew cask": ("macos", "outdated --cask", (0, "tool (1.0) != 1.1", ""), down, (0, "", "")),
+            "npm": ("macos", "npm outdated", (1, "Package Current Wanted Latest\ntool 1.0 1.0 1.1 x y", ""), down, (0, "", "")),
+            "apt": ("linux", "apt list", (0, "tool/stable 1.1 arm64 [upgradable from: 1.0]", ""), down, (0, "Listing...", "")),
+            "pipx": ("linux", "pipx list --outdated", (0, "tool: 1.0 -> 1.1", ""), down, (0, "", "")),
+            "uvtool": ("linux", "uv tool list", (0, "tool v1.0\n- tool\n", ""), down, (0, "tool v1.1\n", "")),
+            "winget": ("windows", "winget upgrade", (0, table + "Some Tool  tool         1.0       1.1       winget", ""), down,
+                       (0, "No installed package found matching input criteria.", "")),
+            "softwareupdate": ("macos", "softwareupdate -l", (0, "* Label: tool", ""), down, (0, "No new software available.", ""))}
+        for source, (os_, part, there, failed, gone) in cases.items():
+            with self.subTest(source=source):
+                os.remove(self.uc.UPDATE_STATE)
+                self.nodes, self.brew = f"laptop | local | {os_} | {source.split()[0]}\n", ""
+                self.brew_formulae = source == "brew"
+                self.answers = {part: there}
+                self.run_on(0, "--record")
+                self.assertEqual((self.item()["method"], self.item()["want"]), (source, "-" if source == "softwareupdate" else "1.1"))
+                self.answers = {part: failed}
+                self.run_on(25, "--record")
+                self.run_on(35, "--record")
+                self.assertEqual((self.item()["first_seen"], self.item()["state"]), ("2030-01-01", "OVERDUE"))
+                self.answers = {part: gone}
+                self.run_on(36, "--record")
+                self.assertEqual(read_json(self.uc.UPDATE_STATE)["items"], [])
+
+    def test_one_part_without_an_answer_does_not_hold_up_the_rest(self):
+        left = lambda: sorted((i["name"], i["first_seen"][-2:]) for i in read_json(self.uc.UPDATE_STATE)["items"])
+        self.nodes, self.brew = "laptop | local | macos | uvtool\n", ""
+        self.answers = {"uv tool list": (0, "a v1.0\nb v1.0\n", "")}
+        self.run_on(0, "--record")
+        self.answers, self.latest = {"uv tool list": (0, "a v1.0\nb v1.1\n", "")}, {"a": None}
+        self.run_on(5, "--record")
+        self.assertEqual(left(), [("a", "01")], "one Python tool that PyPI did not answer for")
+        self.nodes = "laptop | local | macos | brew\n"
+        self.brew = "example/tools/a (1.0) < 1.1\nb (1.0) < 1.1"
+        self.run_on(0, "--record")
+        self.answers = {"outdated --formula": (0, "", BREW_UNTRUSTED)}
+        self.brew_formulae = True
+        self.run_on(5, "--record")
+        self.assertEqual(left(), [("example/tools/a", "01")], "a Homebrew tap that is ignored")
+        self.nodes, self.brew, self.brew_formulae = "laptop | local | macos | manual\n", "", False
+        row = "laptop | /opt/%s | upstream | example/%s | v5\\.[0-9]+\n"
+        write(self.uc.BINARIES_CONF, "".join(row % (n, n) for n in "abc"))
+        self.uc.github_latest = lambda repo: "v5.2"
+        self.answers = {"strings": (0, "v5.1", ""), "#HOME=": (0, "/opt/a\n/opt/b\n/opt/c\n", "")}
+        self.run_on(0, "--record")
+        self.uc.github_latest = lambda repo: "" if repo.endswith("/a") else "v5.2"
+        self.answers.update({"strings /opt/b": (255, "", "closed"), "strings /opt/c": (0, "v5.2", "")})
+        self.answers = dict(sorted(self.answers.items(), key=lambda kv: -len(kv[0])))      # the longer key first
+        self.run_on(5, "--record")
+        self.assertEqual(left(), [("a", "01"), ("b", "01")], "no release found, and a version not read")
+        write(self.uc.BINARIES_CONF, row % ("c", "c") + "laptop | /opt/a | upstream\n")
+        self.run_on(6, "--record")
+        self.assertEqual(left(), [("a", "01"), ("b", "01")], "a registry row that cannot be read")
+
+    def test_an_unread_update_within_its_limit_is_named(self):
+        self.asleep = ("laptop",)
+        rc, out, body = self.run_on(5, "--always")
+        self.assertIn("Within the limit (1): listed below, by computer, except 1 not read this run:\n"
+                      "    laptop · brew · tool 1.0 → 1.1", body)
+
+    def test_what_is_no_longer_asked_is_dropped_but_not_for_a_broken_row(self):
+        self.nodes = "laptop local macos brew\n"               # its separators lost: nobody checks it
+        self.run_on(3)
+        self.assertEqual(self.item()["first_seen"], "2030-01-01")
+        self.nodes = "laptop | local | macos | !brew\n"
+        self.run_on(4)
+        self.assertEqual(read_json(self.uc.UPDATE_STATE)["items"], [])
+
+    def test_macos_keeps_its_clock_until_it_is_installed(self):
+        self.brew, self.nodes = "", "laptop | local | macos | softwareupdate\n"
+        offer = "* Label: macOS Example 15.%s-24X\n\tTitle: macOS Example 15.%s, Version: 15.%s\n"
+        self.answers = {"softwareupdate -l": (0, offer % (2, 2, 2), ""), "sw_vers": (0, "15.1\n", "")}
+        self.run_on(0, "--record")
+        self.answers["softwareupdate -l"] = (0, offer % (3, 3, 3), "")
+        rc, out, body = self.run_on(30)
+        self.assertIn("macOS Example 15 15.1 → 15.3 · seen 30 day(s) ago", body)
+        self.answers["sw_vers"] = (1, "", "")
+        rc, out, body = self.run_on(30)
+        self.assertIn("macOS Example 15 15.1 → 15.3 · seen 30 day(s) ago", body, "its version not read once")
+        self.answers["sw_vers"] = (0, "15.2\n", "")
+        self.run_on(31)
+        self.assertEqual(self.item("macOS Example 15")["first_seen"], "2030-02-01")
+
+    def test_a_hand_placed_binary_waits_like_the_rest(self):
+        self.brew, uc = "", self.uc
+        write(uc.BINARIES_CONF, "laptop | /usr/local/bin/gatus | upstream | example/gatus | v5\\.[0-9]+\n")
+        self.answers = {"strings": (0, "v5.1", ""), "#HOME=": (0, "/usr/local/bin/gatus\n", "")}
+        uc.github_latest = lambda repo: "v5.2"
+        self.run_on(0, "--record")
+        def down(repo):
+            raise OSError("no route")
+        uc.github_latest = down
+        rc, out, body = self.run_on(30)
+        self.assertIn("laptop · binary · gatus v5.1 → v5.2 · seen 30 day(s) ago", body)
+        self.decide("laptop | gatus | frozen | the next one needs a new config | 2031-01-01")
+        uc.github_latest = lambda repo: "v5.2"
+        rc, out, body = self.run_on(31)
+        self.assertEqual(body, "", "held: no email")
+
+    def test_a_dry_run_saves_nothing_and_record_sends_nothing(self):
+        before = read_json(self.uc.UPDATE_STATE)
+        self.brew = ""
+        rc, out, body = self.run_on(30, "--dry-run")
+        self.assertEqual((rc, body, read_json(self.uc.UPDATE_STATE)), (0, "", before))
+        self.assertIn("a dry run saves nothing", out)
+        rc, out, body = self.run_on(30, "--record")
+        self.assertEqual((rc, body, read_json(self.uc.UPDATE_STATE)["items"]), (0, "", []))
+        self.assertIn("== Waiting — 0 OVERDUE", out)
+        for other in ("--dry-run", "--security"):
+            self.assertEqual(self.run_on(30, "--record", other)[0], 2)
+
+    def test_the_record_lies_beside_the_node_list(self):
+        """So a trial with another list does not drop the clocks of the computers that are not in it."""
+        self.uc.UPDATE_STATE = ""
+        self.run_on(0, "--record")
+        self.assertEqual(read_json(os.path.join(self.tmp, "updates.state"))["items"][0]["name"], "tool")
+
+    def test_record_uses_the_limits_of_the_last_digest(self):
+        with mock.patch.dict(os.environ, FLEET_LIMIT_ROUTINE="60"):       # set in the timer's plist
+            self.run_on(30)
+        self.assertIn("0 OVERDUE", self.run_on(35, "--dry-run")[1])
+        self.run_on(35, "--record")
+        self.assertEqual(self.item()["state"], "behind")
+        self.run_on(36)
+        self.assertEqual(self.item()["state"], "OVERDUE", "a digest goes by its own settings")
+
+    def test_a_lost_or_broken_record_is_said(self):
+        for broken in ("not json", "[]", '{"since": "2030-01-01", "items": [{"name": "tool"}]}',
+                       '{"since": "?", "items": []}', '{"since": "2030-01-01", "items": null}'):
+            with self.subTest(broken=broken):
+                write(self.uc.UPDATE_STATE, broken)
+                rc, out, body = self.run_on(30)
+                self.assertIn("the record of first days could not be used", body)
+                self.assertIn("check errors", self.subject)
+                self.assertIn("counting since 2030-01-31", body)
+                self.assertEqual(self.item()["first_seen"], "2030-01-31")
+
+    def test_a_record_that_cannot_be_saved_is_an_error(self):
+        self.brew = ""
+        with mock.patch.object(self.uc.os, "replace", side_effect=OSError("disk full")):
+            rc, out, body = self.run_on(3)
+            self.assertIn("check errors", self.subject)
+            self.assertIn("this record could not be saved (disk full)", body)
+            self.assertEqual(self.run_on(3, "--record")[0], 1)
+            self.assertIn("NOT saved", self.err)
+
+    def test_the_limits_can_be_changed_but_not_to_nonsense(self):
+        with mock.patch.dict(os.environ, FLEET_LIMIT_ROUTINE="0"):
+            self.run_on(0)
+        self.assertIn("1 OVERDUE", self.subject, "a limit of 0 proves the alarm the same day")
+        for wrong in ("30d", "9999999", "-1"):
+            with mock.patch.dict(os.environ, FLEET_LIMIT_ROUTINE=wrong):
+                self.assertEqual(self.run_on(0)[0], 2)
+                self.assertIn(f"FLEET_LIMIT_ROUTINE={wrong!r} is not a number of days", self.err)
+                self.assertEqual(self.run_on(0, "--security")[0], 0, "the daily run does not use it")
+
+
+class UpdatesOverdueCheck(Sandbox):
+    """fleet-local-check's `updates` type: the record fleet-update-check saved, read against today."""
+
+    def setUp(self):
+        super().setUp()
+        self.lc = load(LOCAL_CHECK, "fleet_local_check_updates")
+        self.state = os.path.join(self.tmp, "updates.state")
+
+    def check(self, *items, saved=0, arg=" | 8"):
+        day = lambda n: (datetime.date.today() + datetime.timedelta(days=n)).isoformat() if n is not None else ""
+        write(self.state, json.dumps({"since": day(-90), "saved": day(-saved), "items": [
+            {"name": n, "role": "laptop", "cls": c, "overdue_from": day(d)} for n, c, d in items]}))
+        return self.lc.chk_updates("updates", self.state + arg)[1:]
+
+    def test_red_from_the_first_overdue_day(self):
+        self.assertEqual(self.check(("tool", "routine", 1), ("held", "routine", None))[0], True)
+        ok, detail = self.check(("tool", "routine", 0), ("later", "routine", 9), ("libfoo", "security", -1))
+        self.assertIs(ok, False)
+        self.assertIn("2 past the limit: libfoo on laptop (SECURITY), tool on laptop.", detail)
+        self.assertNotIn("later", detail)
+
+    def test_a_digest_that_stopped_fails(self):
+        self.assertIs(self.check(saved=8)[0], True)
+        ok, detail = self.check(saved=9)
+        self.assertIs(ok, False)
+        self.assertIn("9 day(s) ago", detail)
+        self.assertIs(self.check(saved=-2)[0], False, "a record from the future is not a recent one")
+
+    def test_no_record_or_a_broken_one_fails(self):
+        self.assertIn("no digest has saved it yet", self.lc.chk_updates("updates", self.state + " | 8")[2])
+        for text in ("", "[]", "{}", '{"saved": "2030-01-01", "items": [1]}', '{"saved": "2030-01-01", "items": null}'):
+            write(self.state, text)
+            self.assertIs(self.lc.chk_updates("updates", self.state + " | 8")[1], False, text)
+        self.assertIs(self.check(arg="")[0], False, "no number of days")
+
+    def test_it_reads_what_the_digest_writes(self):
+        uc = load(UPDATE_CHECK, "fleet_update_check_writes")
+        today = datetime.date.today()
+        it = {"role": "laptop", "method": "brew", "name": "tool", "have": "1.0", "want": "1.1", "hold": None,
+              "first_seen": (today - datetime.timedelta(days=30)).isoformat(), "flagged": ""}
+        uc.save_updates(self.state, [uc.resolve(it, today, uc.LIMITS)], uc.LIMITS, today.isoformat(), today)
+        write(os.path.join(self.tmp, "checks"), f"updates | updates overdue | {self.state} | 8\n")
+        r = self.run_tool("fleet-local-check", "--config", os.path.join(self.tmp, "checks"), "--dry-run")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("[FAIL] updates overdue: 1 past the limit: tool on laptop", r.stdout)
+
+    def test_no_config_is_exit_2_in_every_tool_not_a_finding(self):
+        for tool in ("fleet-local-check", "fleet-install-audit", "fleet-update-check"):
+            r = self.run_tool(tool, "--config", os.path.join(self.tmp, "nope.conf"), "--dry-run")
+            self.assertEqual(r.returncode, 2, tool)
+            self.assertIn("config not found", r.stderr)
+
+
 class SecurityFlagging(Sandbox):
     """Security-flagged updates (guide § 17) — in-process, with the shell and the network replaced:
     run_on answers per command, fetch_json per URL. No test touches the network."""
 
     def setUp(self):
         super().setUp()
-        self.uc = load(os.path.join(TOOLS, "fleet-update-check"), "fleet_update_check_security")
+        self.uc = load(UPDATE_CHECK, "fleet_update_check_security")
+        self.uc.DECISIONS_CONF = os.path.join(self.tmp, "no-decisions.conf")
+        self.uc.UPDATE_STATE = os.path.join(self.tmp, "updates.state")
         self.uc.SECURITY_STATE = os.path.join(self.tmp, "security.state")
 
     def node(self, methods, role="gw", os_="linux"):
@@ -2154,6 +2648,7 @@ class UpdateCheckFoldsContainerErrors(Sandbox):
 
 # ---- Backups: the read-back check and the independent comparison (guide example B21) ----------------
 # --mutants builds a broken copy of a tool and points these paths at it, so the same tests must then fail.
+UPDATE_CHECK = os.environ.get("TEST_FLEET_UPDATE_CHECK", os.path.join(TOOLS, "fleet-update-check"))
 LOCAL_CHECK = os.environ.get("TEST_FLEET_LOCAL_CHECK", os.path.join(TOOLS, "fleet-local-check"))
 BACKUP_COMPARE = os.environ.get("TEST_BACKUP_COMPARE", os.path.join(TOOLS, "backup-compare"))
 FLEET_BACKUP = os.environ.get("TEST_FLEET_BACKUP", os.path.join(TOOLS, "fleet-backup"))
@@ -3103,6 +3598,87 @@ class FleetBackup(Sandbox):
 
 
 MUTANTS = [
+    ("fleet-update-check", "the clock started again by a newer release",
+     "UpdateLimits.test_a_newer_release_does_not_start_the_clock_again",
+     "    key = lambda i: tuple(i[k] for k in KEY)", "    key = lambda i: tuple(i[k] for k in KEY + ('want',))"),
+    ("fleet-update-check", "a clock that runs on after the update was installed",
+     "UpdateLimits.test_an_update_installed_ends_its_clock",
+     "    key = lambda i: tuple(i[k] for k in KEY)", "    key = lambda i: tuple(i[k] for k in KEY[:3])"),
+    ("fleet-update-check", "a source that did not answer read as nothing waiting",
+     "UpdateLimits.test_a_source_that_does_not_answer_keeps_its_clocks",
+     "        if k not in out and asked and any(", "        if False and any("),
+    ("fleet-update-check", "an update installed since then kept for ever",
+     "UpdateLimits.test_an_update_installed_ends_its_clock",
+     "        if k not in out and asked and any(", "        if k not in out and asked or any("),
+    ("fleet-update-check", "a source that failed read as one that answered",
+     "UpdateLimits.test_every_source_keeps_its_clock_until_it_answers",
+     "        silent = READ.get((role, method), {name})", "        silent = READ.get((role, method), set())"),
+    ("fleet-update-check", "a Python tool PyPI did not answer for read as current",
+     "UpdateLimits.test_one_part_without_an_answer_does_not_hold_up_the_rest",
+     "                    silent.append(name)\n", ""),
+    ("fleet-update-check", "the tools of an ignored tap read as current",
+     "UpdateLimits.test_one_part_without_an_answer_does_not_hold_up_the_rest",
+     "results.append((label, out.strip(), untrusted_taps(err)))", "results.append((label, out.strip(), []))"),
+    ("fleet-update-check", "a major version whose clock starts again with each small update",
+     "UpdateLimits.test_a_major_version_keeps_its_clock_while_smaller_updates_go_in",
+     "        was = before.get(key(it)) or earlier(it)", "        was = before.get(key(it)) or {}"),
+    ("fleet-update-check", "a flag for one package manager put on another's package",
+     "UpdateLimits.test_a_security_flag_is_for_one_manager_and_ends_when_withdrawn",
+     'since = flagged.get((it["role"], it["method"], _short(it["name"])))',
+     'since = next((d for (r, _, n), d in flagged.items() if (r, n) == (it["role"], _short(it["name"]))), None)'),
+    ("fleet-update-check", "the security days counted from the weekly digest",
+     "UpdateLimits.test_the_security_days_count_from_the_daily_alert",
+     'min(i["method"] == "apt" and _day(alerted.get(i["key"])) or today, today)', "today"),
+    ("fleet-update-check", "an old decision that makes a new update overdue",
+     "UpdateLimits.test_an_old_decision_does_not_make_a_new_update_overdue",
+     "    if kind and not (look and look < first): ", "    if kind: "),
+    ("fleet-update-check", "a record that forgets the timer's limits",
+     "UpdateLimits.test_record_uses_the_limits_of_the_last_digest",
+     "        was = (saved or {}).get(k)", "        was = None"),
+    ("fleet-update-check", "the clocks of a computer whose row is broken thrown away",
+     "UpdateLimits.test_what_is_no_longer_asked_is_dropped_but_not_for_a_broken_row",
+     "if role in methods else not all_nodes", "if role in methods else False"),
+    ("fleet-update-check", "a security flag cleared by a scan that could not answer",
+     "UpdateLimits.test_a_security_fix_has_seven_days_from_when_it_is_known",
+     "        if kept and (since or ", "        if kept and (since and "),
+    ("fleet-update-check", "a security fix overdue the day it is known",
+     "UpdateLimits.test_a_security_fix_has_seven_days_from_when_it_is_known",
+     'due = min(due, flagged + datetime.timedelta(days=lim["security"]))',
+     'due = min(due, first + datetime.timedelta(days=lim["security"]))'),
+    ("fleet-update-check", "a security flag that gives an update more time",
+     "UpdateLimits.test_a_security_flag_never_gives_an_update_more_time",
+     'due = min(due, flagged + datetime.timedelta(days=lim["security"]))',
+     'due = flagged + datetime.timedelta(days=lim["security"])'),
+    ("fleet-update-check", "a hold that outlives its date",
+     "UpdateLimits.test_a_dated_decision_holds_an_update_until_its_date",
+     'it["state"] = "OVERDUE" if look and look <= today else "held"', 'it["state"] = "held"'),
+    ("fleet-update-check", "a hold with no date that holds",
+     "UpdateLimits.test_what_holds_an_update_and_what_does_not",
+     ' and (_day(revisit) or kind.lower() == "self-updating")]', "]"),
+    ("fleet-update-check", "a decision for one computer holding another's update",
+     "UpdateLimits.test_what_holds_an_update_and_what_does_not",
+     "        if r == role and _short(item)", "        if _short(item)"),
+    ("fleet-update-check", "a held update still in the list of its computer",
+     "UpdateLimits.test_a_dated_decision_holds_an_update_until_its_date",
+     "    return bool(hold and not (_day(hold[1]) and _day(hold[1]) <= datetime.date.today()))", "    return False"),
+    ("fleet-update-check", "a calendar version read as a major one",
+     "UpdateLimits.test_a_major_version_or_a_database_may_wait_longer",
+     " and have < want and have < 1000", " and have < want"),
+    ("fleet-update-check", "a dry run that saves the record",
+     "UpdateLimits.test_a_dry_run_saves_nothing_and_record_sends_nothing",
+     "    if not a.dry_run:\n        try:\n            save_updates", "    if True:\n        try:\n            save_updates"),
+    ("fleet-update-check", "a broken record passed over in silence",
+     "UpdateLimits.test_a_lost_or_broken_record_is_said",
+     'return {"items": []}, f"{type(e).__name__}: {str(e)[:80]}"', 'return {"items": []}, ""'),
+    ("fleet-update-check", "an overdue update of a sleeping computer that sends no email",
+     "UpdateLimits.test_a_source_that_does_not_answer_keeps_its_clocks",
+     "    if not (overdue or any_updates or", "    if not (any_updates or"),
+    ("fleet-local-check", "an overdue update read as fine", "UpdatesOverdueCheck",
+     "    over = sorted(r for r in rows if r[1] and r[1] <= today.isoformat())", "    over = []"),
+    ("fleet-local-check", "an update overdue only from the day after", "UpdatesOverdueCheck",
+     "if r[1] and r[1] <= today.isoformat())", "if r[1] and r[1] < today.isoformat())"),
+    ("fleet-local-check", "a digest that stopped not noticed", "UpdatesOverdueCheck",
+     "    if age > limit or age < 0:", "    if False:"),
     ("fleet-backup", "a restored file that differs accepted", "FleetBackup.test_a_restore_that_is_not_identical_fails",
      "if p in back and back[p] != seen[p]]", "if False]"),
     ("fleet-backup", "a file that did not come back accepted", "FleetBackup.test_a_restore_that_is_not_identical_fails",
@@ -3225,7 +3801,8 @@ MUTANTS = [
 
 
 def mutants():
-    tools = {"backup-compare": (BACKUP_COMPARE, "TEST_BACKUP_COMPARE"),
+    tools = {"fleet-update-check": (UPDATE_CHECK, "TEST_FLEET_UPDATE_CHECK"),
+             "backup-compare": (BACKUP_COMPARE, "TEST_BACKUP_COMPARE"),
              "fleet-local-check": (LOCAL_CHECK, "TEST_FLEET_LOCAL_CHECK"),
              "fleet-backup": (FLEET_BACKUP, "TEST_FLEET_BACKUP")}
     d = tempfile.mkdtemp(prefix="backup-mutants-")

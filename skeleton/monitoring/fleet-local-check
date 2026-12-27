@@ -35,6 +35,8 @@ Config (default $HOME/.config/fleet-monitoring/local-checks.conf, override --con
                                                         its last run FINISHED, PROVED ok, within <max hours>?
       backup-compare | <name> | <state file> | <max days>   backup-compare's result: every file in the
                                                         store at the right size, compared within <max days>?
+      updates | <name> | <state file> | <max days>      is an update past its limit (fleet-update-check's
+                                                        record, saved within <max days>)?
     Two directives change how a named check ALERTS, not what it checks:
       solo    | <name>      it mails on its OWN (an alert you want as its own message). It stays in the
                             combined digest's body, but no longer triggers the digest — one event, one mail.
@@ -106,7 +108,12 @@ reads the state that the separate backup-compare tool writes from its OWN listin
 older than <max days> means that job stopped, and FAILS too; an unreadable Standard-tier size is UNKNOWN,
 never fine.
 
-Exit: 0 all ok · 1 one or more failing · 3 an email failed to send (the checks it covered keep their
+WHY `updates` EXISTS (guide example E10). A weekly list of waiting updates teaches its reader to skim it. The digest
+saves each update with the first day it is overdue, and this check compares those days with today: it turns red once,
+between digests too, and names the updates. Updating, or a dated decision, clears it at the next digest, or at once
+with `fleet-update-check --record`. A record older than <max days> means the digest stopped, and FAILS too.
+
+Exit: 0 all ok · 1 one or more failing · 2 no config · 3 an email failed to send (the checks it covered keep their
 previous state, so the next run sends it again; every other check's state is saved).
 Flags: --dry-run (print, no email/state), --always (email regardless).
 Environment: $FLEET_MAILER (default ~/.local/bin/fleet-mail), $FLEET_LOCAL_CHECK_STATE (state file).
@@ -909,9 +916,38 @@ def chk_backup_compare(name, arg):
         return name, None, f"cannot read {path} ({e})"
     return compare_verdict(name, c, time.time(), limit)
 
+def chk_updates(name, arg):
+    path, _, days = (p.strip() for p in arg.partition("|"))
+    try:
+        limit = float(days)
+    except ValueError:
+        return name, False, f"max days {days!r} is not a number"
+    try:
+        with open(os.path.expanduser(path), encoding="utf-8") as f:
+            st = json.load(f)
+        saved, items = datetime.date.fromisoformat(st["saved"]), st["items"]
+        rows = [(i["cls"] != "security", i["overdue_from"], f"{i['name']} on {i['role']}"
+                 + (" (SECURITY)" if i["cls"] == "security" else "")) for i in items]
+    except FileNotFoundError:
+        return name, False, f"{path} does not exist: no digest has saved it yet (fleet-update-check --record)"
+    except (ValueError, KeyError, TypeError) as e:
+        return name, False, f"{path} is not fleet-update-check's record ({type(e).__name__}: {str(e)[:60]})"
+    except OSError as e:
+        return name, None, f"cannot read {path} ({e})"
+    today = datetime.date.today()
+    age, said = (today - saved).days, []
+    over = sorted(r for r in rows if r[1] and r[1] <= today.isoformat())
+    if over:
+        said.append(f"{len(over)} past the limit: " + ", ".join(r[2] for r in over[:6])
+                    + (f" and {len(over) - 6} more" if len(over) > 6 else "")
+                    + ". Update, or record a decision with a date; then fleet-update-check --record")
+    if age > limit or age < 0:
+        said.append(f"the digest last saved its record on {saved}, {age} day(s) ago (limit {days}): is it still running?")
+    return name, not said, "; ".join(said) or f"nothing past its limit, {len(rows)} waiting or held (saved {saved})"
+
 DISPATCH = {"service": chk_service, "mount": chk_mount, "http": chk_http, "command": chk_command,
             "hash": chk_hash, "synclag": chk_synclag, "prompts": chk_prompts, "settings": chk_settings,
-            "backup": chk_backup, "backup-compare": chk_backup_compare}
+            "backup": chk_backup, "backup-compare": chk_backup_compare, "updates": chk_updates}
 
 DIRECTIVES = ("solo", "away")
 
@@ -919,7 +955,8 @@ def load_checks(path):
     """(checks, solo, away). checks = [(type, name, arg)]; a line that cannot be read — or a directive
     naming no check — becomes a ('config', …) entry that FAILS."""
     if not os.path.isfile(path):
-        sys.exit(f"fleet-local-check: config not found: {path}  (copy local-checks.conf.template)")
+        print(f"fleet-local-check: config not found: {path}  (copy local-checks.conf.template)", file=sys.stderr)
+        sys.exit(2)                              # not 1, which means a check failed
     checks, directives = [], []
     with open(path) as f:
         for n, line in enumerate(f, 1):

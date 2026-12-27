@@ -127,7 +127,8 @@ forgotten work ([Rule: no undocumented deferral](../03-governance-rules.md)).
 
 ### 5. Put a limit on waiting
 
-> ⛏ *In use in the source fleet for about two weeks. The starter checker in `skeleton/monitoring/` doesn't have it yet.*
+> ⛏ *In use in the source fleet for about two weeks. The starter checker in `skeleton/monitoring/` has a simpler
+> version, tested but not yet lived with.*
 
 An update nobody decides on waits forever. A limit turns that into a question with a date:
 
@@ -138,7 +139,10 @@ An update nobody decides on waits forever. A limit turns that into a question wi
 | A service that holds data, or any major version | 60 days, and it comes as a proposal with a backup |
 
 - **Count from the first newer release, not from the latest.** Otherwise every new release starts the clock again.
-- **No release date means *age unknown*:** never *current*, and it never turns the row red.
+- **Two ways to count.** The source fleet looks up release dates, one lookup for each kind of package, and an update
+  without a date is *age unknown*: never *current*, and it never turns the row red. The starter counts from the day it
+  first saw the update. That works for every package manager without a lookup, but it can't tell how long an update
+  had waited before the first run, and it starts again if its record is lost.
 - **Past the limit, one health row turns red and one email goes out.** Nothing is installed.
 - **Two things clear it:** the update, or a recorded decision to hold it, with a reason and a date to look again. When
   that date passes, the item is overdue again. A frozen version must have a date, or a condition the checker can test
@@ -171,8 +175,8 @@ this, and how does it find it?* belongs under *what and where*.
 
 ### What a digest looks like
 
-The source fleet's format, with made-up tools and numbers. The starter checker's digest is simpler. **Never publish a
-real one:** it lists what you run and what isn't patched yet.
+The source fleet's format, with made-up tools and numbers. The starter's opens much the same way, and then lists
+everything by computer. **Never publish a real one:** it lists what you run and what isn't patched yet.
 
 ```
 Update state — 1 OVERDUE · 1 behind within the limit · 1 held by decision · 1 source UNKNOWN
