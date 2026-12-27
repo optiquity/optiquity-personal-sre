@@ -1,4 +1,4 @@
-# Issue tracking in GitHub Issues — setup, version 0.1.0005
+# Issue tracking in GitHub Issues — setup, version 0.1.0006
 
 **For an AI session (or a person) working in one GitHub repo, whose owner has asked it to set up issue
 tracking.** It sets up one standard way to track work in GitHub Issues — the same labels, priorities, issue forms,
@@ -84,7 +84,7 @@ Ask the owner the current release's version and create its milestone the same wa
 **3. Add this paragraph** to each of `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` the repo has (create
 `CLAUDE.md` if it has none):
 
-> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0005). Read it before you
+> **Work is tracked in GitHub Issues**, by the standard in `.github/ISSUES.md` (version 0.1.0006). Read it before you
 > open, change, claim or close an issue. At the start of each session, refresh the read-only local copy of the
 > issues with `[ -d .issues/.sync ] || gh-issue-sync init; gh-issue-sync pull --all --force`; if it fails, tell
 > the user what section 13 of that file says to do.
@@ -117,10 +117,38 @@ the owner to limit who can open issues to collaborators, in the repo's settings 
 
 ## Updating to a newer version
 
-Copy the newer `.github/` files over the old ones — keeping the repo's own lines at the end of
-`periodic-tasks.txt` — and run step 2's label commands again. Then replace the step 3 paragraph in `CLAUDE.md`,
-`AGENTS.md` and `GEMINI.md` with the current one, run step 4, and commit and push with the owner's approval.
-A repo not yet updated keeps working as it was.
+**1. Bring in the newer files.** Step 1 above never replaces a file, so on a repo that has the standard already it brings
+nothing. This does, from any version, at the root of the repo's working copy with nothing uncommitted in `.github/`:
+
+```sh
+tmp=$(mktemp -d) && gh repo clone optiquity/optiquity-personal-sre "$tmp/std"
+std="$tmp/std"; dir=issue-tracking/.github
+(cd "$std/$dir" && find . -type f) | while read -r f; do
+  f=${f#./}; new="$std/$dir/$f"; mine=".github/$f"
+  if [ ! -e "$mine" ]; then mkdir -p "$(dirname "$mine")" && cp "$new" "$mine" && echo "added:    $mine"
+  elif cmp -s "$new" "$mine"; then echo "same:     $mine"
+  elif git -C "$std" rev-list --objects HEAD -- "$dir/$f" | grep -q "^$(git hash-object --no-filters "$mine") "; then
+    cp "$new" "$mine" && echo "replaced: $mine"
+  else echo "YOURS:    $mine - compare it with $new"; fi
+done
+```
+
+It replaces a file only if the repo's copy is exactly what some earlier version of this folder had, so nothing of the
+repo's own is lost. **A `YOURS` line needs a look** (`diff` the two files it names):
+
+- `periodic-tasks.txt`: take the new file, then add the repo's own lines at its end again.
+- A file the repo had before the standard, or changed since: show the owner both, and do what they decide. If they keep
+  theirs, write that down in the commit message, so that the next update isn't a puzzle.
+
+An `added` file may be one that the repo had removed on purpose: then remove it again. `git diff` and `git status` show all
+that changed.
+
+**2. Run step 2's label commands again.**
+
+**3. Replace the step 3 paragraph** in `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` with the current one, and run step 4.
+
+**4. Do what the list below says** for each version newer than the repo's old one. Then commit and push with the owner's
+approval. A repo not yet updated keeps working as it was.
 
 **What each version changed:**
 - **0.1.0002** — the read-only local copy of the issues: step 4, the paragraph's last sentence, and section 13
@@ -139,3 +167,5 @@ A repo not yet updated keeps working as it was.
     | "#\(.number)  \(.milestone.title // "no milestone")  \(.title)"'
   ```
   Go through them with the owner: suggest a priority for each, with a reason, and set what the owner decides.
+- **0.1.0006** — these update steps: which files to replace, which to leave and which to ask about. No rule, label or form
+  changed.

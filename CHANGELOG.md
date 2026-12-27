@@ -3,6 +3,13 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-27 — issue tracking 0.1.0006: update steps that say which files to replace
+
+`issue-tracking/README.md`, *Updating to a newer version*. The steps said to copy the newer files over the old ones, and
+left it to the reader to see which of them the repo had changed. Now a few lines do it: a file that is exactly an earlier
+version's is replaced, a missing one is added, and one the repo changed is left alone and named. No rule, label or form
+changed. **If your repo uses the standard,** nothing in it needs this version; use the new steps from the next one on.
+
 ## 2026-12-27 — more decisions and mistakes, each with its own section
 
 What happened, what was turned down and why, and what to do. Text only; no tool or template changed.
