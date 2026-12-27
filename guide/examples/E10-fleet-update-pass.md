@@ -54,7 +54,8 @@ Not everything should be updated the same way:
   a **window**, with a restart + smoke test; never mid-use.
 - **Self-updaters** (apps with their own updater) — **leave the updating to them**; don't also manage
   them via a package manager ([A3](A3-npm-global-cli.md)). But read their version in each pass: one
-  set to ask before updating, or with its updater turned off, falls behind with nothing to say so.
+  set to ask before updating, or with its updater turned off, falls behind with nothing to say so
+  ([four wrong labels](#updates-itself-is-a-claim)).
 - **Platform/OS + anything that reboots** (a NAS, a Windows box) — schedule for a quiet window; a
   reboot may drop mounts/services other nodes depend on.
 - **Turning off an always-on node's automatic OS updates can turn off its malware definitions too.**
@@ -84,6 +85,23 @@ secrets too). An image that compiled the program itself has no package to ask.
 docker exec <container> rpm -q <package>                    # what runs now (dpkg -s on Debian images)
 docker run --rm --entrypoint rpm <new-image> -q <package>   # what the update would bring
 ```
+
+### *Updates itself* is a claim
+
+When the source fleet checked the programs it had recorded as *updates itself*, the label was wrong for four of them,
+on at least one computer:
+
+- **Three only ask.** They look for an update and wait for somebody to say yes. One of them looks only while it is
+  open, and sat behind for weeks on a computer where nobody had opened it.
+- **For the fourth, no updater of its own was found.** It came from a package manager, and moved only with that.
+
+It also went the other way: one program's settings said that automatic updates were off, and it updated itself all the same.
+**So believe the version, not the label or the setting.** Read what is installed, twice, some weeks apart, with nobody
+having updated it: only then is *updates itself* something you have seen.
+
+Then keep it on the list. If it is behind for longer than an ordinary update may wait (step 5), the question is no longer
+*shall we update it?* but *does its updater work?* The starter checker asks that under HELD, for programs that a package
+manager also knows. For the others, read the version in each pass.
 
 ### 3. Update per machine, verify, record
 
@@ -130,6 +148,17 @@ forgotten work ([Rule: no undocumented deferral](../03-governance-rules.md)).
 > ⛏ *In use in the source fleet for about two weeks. The starter checker in `skeleton/monitoring/` has a simpler
 > version, tested but not yet lived with.*
 
+**Why a plain list wasn't enough.** At first the digest gave every update it found the same line, every week. The same few
+pinned programs stood in it for weeks, and nothing moved. When no line is more urgent than the next, people stop reading,
+and then the one that matters goes unread too. What else was turned down:
+
+| Turned down | Why |
+|---|---|
+| Update automatically | nothing is updated without the owner's yes, least of all a service that holds data |
+| One limit for everything | a fix for a security hole can't wait as long as a new icon |
+| Count versions, not days | one program releases every week and another once a year |
+| An email for each overdue item | too many emails. One health row turns red, once, and the digest has the details |
+
 An update nobody decides on waits forever. A limit turns that into a question with a date:
 
 | Kind of update | May wait |
@@ -152,6 +181,10 @@ A trial run listed a couple of dozen overdue items. The owner answered them toge
 Later a hold ran out, the row turned red, and the tools were updated the next day. A second row, for **sources that could
 not be read**, led to a fault: two new container checks had never worked in the scheduled job, because the program they
 needed wasn't on its `PATH`.
+
+**The numbers are a choice, not a measurement.** Three months after they were set, they are to be looked at again, against
+what turned red and what was done about it. If, after the first clear-out, most
+red rows still end as *hold it a bit longer*, a limit is too short.
 
 ### A proposal, filled in
 

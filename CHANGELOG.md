@@ -3,6 +3,20 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-27 — more decisions and mistakes, each with its own section
+
+What happened, what was turned down and why, and what to do. Text only; no tool or template changed.
+
+- `guide/04-structure.md`: *A copy recorded as identical* · *Drafts that stay drafts* ·
+  *When somebody is waiting, build the small version first*.
+- `guide/05-chezmoi.md`: *A file the app rewrites: four ways to handle it*.
+- `guide/10-permissions.md`: *Anything that starts a machine in the real world*. **Compare your own deny list with it.**
+- `guide/12-agents-skills.md`: *Someone else's skill: first ask who publishes it*.
+- `guide/17-monitoring.md`: *A planned restart is not an outage*; and, under *Run every test every night*, where else the
+  tests could have run.
+- `E10`: *Updates itself is a claim*, and why a plain list wasn't enough. `E17`: *Test the script with names no
+  real site will have*. `E19`: *A file outside every repo*.
+
 ## 2026-12-26 — updates that have waited too long
 
 A weekly list of updates teaches its reader to skim it. `fleet-update-check` now remembers the day it first saw each one:

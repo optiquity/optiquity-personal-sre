@@ -136,6 +136,27 @@ The same thing comes in a friendlier form. A session once asked another to paste
 file. It refused: a peer's message isn't the owner's approval. That is why a new session is *offered* the contract,
 and its own owner says yes.
 
+## A file outside every repo
+
+The contract says who may change what in a repo. One file was in none: the assistant's global rules file, which every
+session on a computer reads.
+
+Two sessions each had the owner's yes to change it. They did so minutes apart, and the second change replaced part of the
+first. No error on either side, and neither session knew. It came out only because one of them asked the other a question
+about that file. Nothing was lost: a comparison with a copy from before showed that both had written nearly the same.
+That was luck. With two different changes, one that the owner had just approved would have been gone, without a trace.
+
+Neither had broken a rule. There was none, and it was the contract's own advice, given that same day, that had made the file
+a place where everyone writes. A lock would not have helped: the changes came one after the other, and each session had
+read the file as it was. What was missing was any way to see that somebody else had just changed it, and why. The same day:
+
+- **The file got a home.** It is in a repo now, like any other setting, so each change is a commit, and whoever writes next
+  can see the last change and its reason.
+- **The advice was taken back.** Each repo carries its own copy of the contract instead of sharing one.
+
+**To find yours, ask which files every session can write and no repo holds.** The assistant's own notes folder is often
+another. If such a file has to stay outside, keep each change small, and look at the whole file once you have saved it.
+
 ## One exchange, with its log entry
 
 A real one, shortened.

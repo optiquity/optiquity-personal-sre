@@ -338,6 +338,37 @@ An alert nobody reads is worse than no alert: it trains you to ignore the channe
   phrasing and add a second filter rule. Then test in the client you actually read: see
   [E16 §7](examples/E16-fleet-health-and-alerting.md).
 
+### A planned restart is not an outage
+
+One planned restart of the source fleet's server sent about 50 emails, an alert and an all-clear for each check. The
+owner took them for something still failing. And a real fault was among them: the container engine had crashed on the way
+up, and its emails looked like all the others.
+
+What was built holds the alerts back for a limited time:
+
+- **Only for the machine you restart.** Everything else mails at once, as always.
+- **One alert of that machine stays on:** the one that says it has stopped reporting. If it is silent for much longer than a
+  restart takes, that is the moment to hear about it.
+- **It ends by itself.** You give it a length when you start it, and there is a longest length it accepts. Nobody has to
+  remember to switch it off.
+- **Anything unclear mails:** no file that says *quiet*, one that can't be read, an end time too far ahead, a check that is
+  in none of that machine's groups.
+- **What has not come back when it ends is mailed then.** Your health checker may do this part for you. If the program that
+  sends the emails *refuses* an alert, Gatus offers it again at every failed check, and forgets it when the service
+  recovers. So the sender only has to say no, and store nothing.
+- **What you give up:** something that fails and recovers inside the quiet time is never mailed. Look for that yourself
+  before you call the restart done.
+
+| Turned down | Why |
+|---|---|
+| Collect the alerts and send one summary | the sender would have to keep them safe through its own restart. If it lost them, nobody would know that anything had failed |
+| The checker's own maintenance window | a fixed time in its settings: two edits and two restarts of the checker for each restart of the server |
+| Stop the sender during the restart | then nothing at all can reach you, and you have to remember to start it again |
+| Always group emails that come close together | put off, not refused: fewer emails, not none, and in a real outage every alert after the first waits |
+
+⛏ *Tested on the real checker by stopping one service three times. Not yet used in a real planned restart, and the starter
+relay doesn't have it.*
+
 ## Prove the alert path — an induced failure, not a green page
 
 **A dashboard full of green endpoints proves your checks run. It proves nothing about alerting.**
@@ -478,6 +509,18 @@ Its first runs caught two faults. On a Mac a scheduled job may open only 256 fil
 tests had been run from had hidden. And one browser test had a time limit too short for a busy machine. *New, with
 only days of use. It has not yet caught what it was built for, a break between two projects. The framework has no
 starter for it yet.*
+
+**Where else they could have run, and why not:**
+
+| Turned down | Why |
+|---|---|
+| A hosted service, such as GitHub's | many of the tests need programs and images that only the server has. It would have taken a runner on the server, with a token for the repo: more moving parts than the problem was worth |
+| Before every push | slows each change by minutes, and every working copy has to be set up for it |
+| Each time a change arrives on the server | finds a break within minutes, but runs many times on a busy day, while people work there. This is the next step if a day's delay ever hurts |
+| Inside the health checker | turns a check of two minutes, every fifteen, into one of ten |
+
+This framework's own repo does test on GitHub, on every push: nothing in it is private, and its tests need nothing from
+anybody's server. That is the easier place whenever both are true.
 
 ### Empty output is not a clean result
 

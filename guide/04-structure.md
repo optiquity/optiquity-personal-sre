@@ -154,6 +154,22 @@ by default, so it quietly becomes a claim.
   with a hot spare" stood in the registry, the plan and the dashboard for four weeks, on a platform
   that could not express that preference at all ([E12](examples/E12-dedicated-mesh-gateway.md)).
 
+### A copy recorded as identical
+
+*Identical* is a status too, and it decays like the others. The source fleet kept a private copy of this guide after
+publishing it, and its registry said that the two were the same. Nothing had ever compared them. When somebody did, after
+more than three weeks, about 40 files differed, and the copy still had chapter numbers that were wrong by then, so anyone
+citing it would have sent a reader to the wrong page.
+
+It was deleted, not brought back into line. Re-syncing it was turned down, because a copy labelled *derived* drifts just
+the same: only the label is new.
+
+- **Keep one original, and link to it.** That is what replaced the copy: one page that says where the original lives.
+- **If two copies must exist** (a file installed by hand on a machine, say), **have something compare them.** The starter
+  health checker's `hash` check does that for a file ([17 · Monitoring](17-monitoring.md)); for a folder,
+  `diff -rq <original> <copy>` prints nothing when they match.
+- **Read *identical*, *in sync* and *up to date* as claims.** Ask which command said so, and when.
+
 ## Status taxonomy
 
 A small, fixed vocabulary keeps statuses meaningful across every project:
@@ -243,6 +259,25 @@ touches fewer files.
 be silently wrong, or where staying safe depends on someone remembering a quirk. And if you
 start a refactor, finish it: **a half-updated set of references is worse than none.**
 
+### When somebody is waiting, build the small version first
+
+A design can also go on for too long. The source fleet spent about seven weeks on how to track work, and changed course more than
+once on the way. By then a real project stood ready to use the result, and still came more questions and more parts to agree on,
+one at a time, until the owner said that there was nothing to use. A small working version was built that same day
+([issue tracking](../issue-tracking/README.md)). Using it then showed what design had not: its monthly review asked about
+the wrong month.
+
+Once a real user is waiting:
+
+- **Ask which small version they could start with in a few days,** and build that one.
+- **Before you put a question to the owner, check that they haven't answered it.** One had, that same morning.
+- **Before you add a tool, check whether a few commands in the document would do.** The first version came with an install
+  script. Three written steps replaced it.
+- **List what you leave out, and get the owner's yes for each part.** That went wrong here: one of the parts put off was a
+  tool the owner had asked for by name, and it was mentioned only in one line of a summary.
+
+This doesn't argue against designing first. It says when to stop.
+
 **Starter files:** [`skeleton/design/`](../skeleton/design/) — both forms, rules, and a
 three-step install.
 
@@ -316,6 +351,22 @@ So the file is created with `status: draft` by the same action that creates the 
 The draft headings are identical to the finished ones, so **appending *is* drafting** — at
 close you tidy entries into prose rather than starting a document. The bar is "append one
 line when something happens", not "write a report".
+
+### Drafts that stay drafts
+
+About three months after the source fleet took up this practice, more than half of its postmortems were drafts. Most of
+those belonged to work that was still going on, which is how it should be. For a few, the work was done and nobody had closed
+the page. The index of finished ones had fallen behind as well, and some older projects had no postmortem at all.
+
+That is less bad than it sounds, and it is why the file is created at the start: the entries nobody could rebuild later are
+already in it. What a draft lacks is the answer to *what is still open?* So:
+
+- **Make closing it a step of the project's plan,** with the same standing as the last test. *I'll tidy it up later* is how
+  the drafts came about.
+- **Keep the tidying small.** Open each section with its answer in a few sentences of prose. The dated entries can stay under
+  it where their dates matter.
+- **An old project with nothing to teach can go without,** with the reason written down. A page with empty sections is worse
+  than none: it looks as if the questions were asked.
 
 ### The section that earns the practice
 

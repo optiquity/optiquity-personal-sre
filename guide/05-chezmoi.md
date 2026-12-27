@@ -159,7 +159,27 @@ capability nobody asked for.
   file. Managing its content makes every save drift, and every apply a conflict. **Seed it once
   instead:** chezmoi's `create_` prefix writes the file only if it is absent, then never touches it.
   **The tell is the diff.** One such file would have lost 95 lines of the app's settings to gain 2
-  lines of comments. A large removal with a trivial addition means the app owns the file.
+  lines of comments. A large removal with a trivial addition means the app owns the file. The other ways, and why they
+  were turned down, are [below](#a-file-the-app-rewrites-four-ways-to-handle-it).
+
+### A file the app rewrites: four ways to handle it
+
+In the source fleet, one file of this kind stopped every other setting from reaching two computers for about three weeks.
+chezmoi saw that the app had changed the file, wanted to ask what to do, and a scheduled run has nobody to ask. So it
+stopped there, each time, and nothing read the error.
+
+| Way | What happens then | Verdict |
+|---|---|---|
+| **Create it once** (`create_`) | a new computer gets a starting version; after that, chezmoi never touches it | **chosen** |
+| **Ignore it** (`.chezmoiignore`) | the conflict ends too, but a new computer gets nothing to start from | turned down: the same result, and it loses the start |
+| **Merge** (`modify_`, a script that puts your settings into the app's file) | your lines are kept inside a file the app owns | only if you have lines of your own to keep; here there were only comments |
+| **Take over the app's version** (copy it back into the repo) | quiet until the app next saves | turned down |
+
+- **Decide by the diff, not by argument.** Ask chezmoi what applying would remove and add (`chezmoi diff <file>`).
+- **What `create_` costs:** a later change in the repo no longer reaches a computer that has the file. Make such a change by
+  hand on each one, and write down that the file is like this.
+- **Whichever way you choose, let something read the exit code** of the scheduled run. That, not the file, is why it took
+  three weeks to notice ([below](#if-you-do-automate-the-apply)).
 
 ## The apply discipline (safety)
 

@@ -51,6 +51,7 @@ shell command" are worlds apart — grant the former freely, the latter almost n
 - Whole-disk or credential-path access the operator should never need.
 - Categories your governance rules forbid anyway (belt-and-suspenders): you can *deny* the
   capability so a rule-lapse can't reach it.
+- Anything that starts a machine in the real world ([below](#anything-that-starts-a-machine-in-the-real-world)).
 
 ### Auto-approve, honestly
 
@@ -76,6 +77,32 @@ is exactly where people give away safety without noticing.** The framework's gui
 - **There is usually a "dangerous mode" / skip-all-prompts flag.** Understand exactly what it
   disables before enabling it, and prefer enabling it only on a low-stakes role (e.g. a
   `workstation` where you're present) rather than an always-on `server`. Document the choice.
+
+### Anything that starts a machine in the real world
+
+The source fleet's assistant helps with 3D printing. It can read the printer's state, look through its camera and prepare a
+file. It can't print: the owner starts every print, by hand, from the app that prepares it.
+
+- **Every tool of its printer connection that sends something is blocked, not only the start.** Blocking just the
+  starts, and letting the other controls ask first, was turned down. Heating, moving and changing settings are
+  real-world actions too, and a question that comes up often gets a yes without a look.
+- **Why a person:** a picture from the camera doesn't prove that the printer is clear and ready. And an assistant that has
+  been misled, by a file or a web page, still can't use that connection to move anything.
+- **Files on the computer ask, and reading is free.** So it stays useful.
+- **To allow one more thing later,** move that one tool from *blocked* to *asks*, as a change in the repo that the owner
+  approves.
+
+As settings, with the names that your own connector's tools have:
+
+```json
+{"permissions": {"deny": ["mcp__<printer>__start_print", "mcp__<printer>__set_temperature", "mcp__<printer>__upload_file"],
+                 "ask":  ["mcp__<printer>__slice_file"],
+                 "allow": ["mcp__<printer>__get_status"]}}
+```
+
+A new version of a connector can bring new tools. So compare its list of tools with yours at each update, or use the
+[check before each call](#a-check-before-each-call), where a tool on no list asks. The same holds for a door lock, a heater,
+a pump or a robot.
 
 ## Three presets to start from
 

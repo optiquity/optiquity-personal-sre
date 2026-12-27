@@ -600,6 +600,18 @@ documentation bug with an operational blast radius.
 *Done once with these steps, for a site without a blog or mail. Not yet done with them: a second site, a site with a
 blog, a domain that already has mail, and taking a site away.*
 
+### Test the script with names no real site will have
+
+The script in steps 2 and 3 has tests that add two made-up sites. They had been given the names and ports that the next two
+real sites were going to get. It read well, and it worked, until the first of those sites was really added: about one check
+in seven failed. Nothing was wrong with the script. It refused a name that was taken, as it should. The tests could pass only
+as long as no new site existed.
+
+- **Give test sites names no real one will ever have,** on a domain ending in `.example`, which is reserved for this.
+- **Let the test look for free ports** in the settings it runs on, instead of naming two.
+- **Run the tests on both sets of settings:** the ones in the repo, and the ones the server is using now. They differ
+  between the moment you add a site and the moment it is live.
+
 ### Adding a form must not touch the others
 
 Sites tend to grow forms: a contact form, then a quote request, then an inquiry with its own questions.

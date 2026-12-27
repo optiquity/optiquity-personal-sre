@@ -57,6 +57,22 @@ human-like interaction, pacing), **bake it into the skill** with a note on *why*
 operator doesn't rediscover the block every run. And keep such skills honest about their
 fragility: an approach that works today may need revisiting if the site tightens. Document that.
 
+### Someone else's skill: first ask who publishes it
+
+The source fleet needed its assistant to drive a web browser. A public skill hub had a ready-made skill for that, beside
+several others with almost the same name. The source fleet could not confirm that it was official, or that anybody had
+looked it over. And names that close together are how a false copy gets installed by mistake. It was turned down.
+
+**What was done instead: split what you need in two.**
+
+| Part | Where it came from | Why |
+|---|---|---|
+| The program that drives the browser | its publisher's own package, from a company that can be checked | real software, too large to write or to read through |
+| The instructions for the assistant | written here | a page or two of text: quick to write yourself, slow to check when a stranger wrote it |
+
+*We can't tell* was reason enough. Don't wait for proof that something is bad. If you can check the publisher, and the skill
+is good, copy it as below.
+
 ### Someone else's skill: copy it with where it came from
 
 Vendors and other developers publish good skills. Copying one in is fine, but keep it legible:
