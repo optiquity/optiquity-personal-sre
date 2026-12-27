@@ -3,6 +3,12 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-27 — a one-way mirror: two more lessons
+
+`guide/14-automation.md`, *A one-way mirror into another service*, text only: when the target overrules a value, look for
+a way to mark it as set by hand; and put every time limit of a job side by side before you change one. **If you built
+such a mirror,** write its time limits in one list.
+
 ## 2026-12-27 — issue tracking 0.1.0006: update steps that say which files to replace
 
 `issue-tracking/README.md`, *Updating to a newer version*. The steps said to copy the newer files over the old ones, and

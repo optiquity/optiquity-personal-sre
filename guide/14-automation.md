@@ -229,6 +229,12 @@ says what is proven:
   not "0 wrong". Where a fuller text would put it right, send that and re-read. If it helped, count it as
   equal while it begins with the source's text and the derived value is right, or the next run undoes it. If
   not, put the original back and alert.
+- **If the target overrules a value, look for a way to say that a person set it.** A service that works a value out, a
+  time zone from an address for instance, may put its own back at every save. Its published definition of the item may
+  have a field that marks the value as set by hand. The source fleet's target had one. Before accepting the difference,
+  that was tried with one write, approved by the owner, on an item that no longer mattered: the value stayed, and
+  nothing else had moved. (A second setting went with the mark; which of the two was needed is not known.) Send the mark
+  with the first write too, so that a new item isn't wrong until the second one.
 - **Leave live values to each side.** A service that tracks an item live (a delivery, say) writes its
   estimates into the same fields a person fills in. Sent on to a target that tracks the item too, they don't
   stick. Where the source keeps the planned value beside the live one, send the planned one. And:
@@ -271,6 +277,14 @@ says what is proven:
   still renew. Put every command that may renew under the lock, not just the run that writes. Use a
   lock the kernel releases when the process dies (`flock`), not a file whose presence means busy
   ([above](#serialising-a-pipeline-without-lock-files)).
+- **Put every time limit of the job side by side before you change one:** the random wait at the start, one request, the
+  sign-in token, the whole run, the next start. The shortest wins, and lengthening it uncovers the next. In the source
+  fleet the run's limit was counted from before the random wait, which could last as long as the limit, so now and then
+  a run was stopped with little or nothing done. With that put right, the first long run outlived its sign-in token.
+  Now the limit starts with the work, and each request first makes sure that the token has some minutes left. Each time
+  that work was left over, the next run did it, because every run compares the two sides afresh. **Say in the log which
+  limit ended a run.** Here each request's own limit was cut to the time the run had left, so several of the stopped
+  runs looked as if the other service had failed to answer.
 - **Write down what the pilot did not cover.** This one ran clean for three days without meeting
   the one case in which both services change the same item by themselves. The first time it did, it raised a
   "did not stick" alert. Next to "ran clean", name the kinds of item and the periods it never met.
@@ -287,7 +301,9 @@ and the copying of saved web links, first on that test record (added, changed, m
 re-added, each step re-read with nothing left), then in their first real run, whose one write its own
 re-read and a separate check-only run both found complete. The rules for skips, derived values and
 live values came later. With them, ordinary runs have put a wrongly placed address right and left a
-live-tracked item alone, with no alert; skipping a single difference, putting the original text back, and
+live-tracked item alone, with no alert, and values marked as set by hand have stayed on items that were there already. The token
+has been renewed during a real run once. A run longer than the token's whole life, the mark on a new item,
+skipping a single difference, putting the original text back, and
 a change of plan while an item is tracked are proven by tests only. The failure, recovery and
 stale-run alerts were each proven by an induced failure (the stale-run one under an hours threshold,
 before it moved to counting scheduled runs; the pilot then showed the count raises no false alarm
