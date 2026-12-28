@@ -210,8 +210,9 @@ says what is proven:
   fleet this guard caught a field the target adds by itself to one kind of item, missing from the
   schema documentation for it. After the writes, re-read the target and compare it with the source
   as read at the start of the run: a write call's success reply may mean only that the request was
-  accepted. What still differs raises a "did not stick" alert, and is skipped until the two sides agree
-  or the source's value changes.
+  accepted. In the source fleet the target answered a new item with *success*, and then did not have it; the next run sent
+  it again, with the same result. What still differs raises a "did not stick" alert, and is skipped until the two sides
+  agree or the source's value changes.
 - **Skip the one difference that did not stick, never the whole item.** Skipping the item also holds back
   every later edit to it. Remember the item, the field and the value that was sent, so that a new value in
   the source is tried again. End a skip once a fresh read shows that the two sides agree, and count the
@@ -235,6 +236,9 @@ says what is proven:
   that was tried with one write, approved by the owner, on an item that no longer mattered: the value stayed, and
   nothing else had moved. (A second setting went with the mark; which of the two was needed is not known.) Send the mark
   with the first write too, so that a new item isn't wrong until the second one.
+- **Remember an item that was dropped, too.** A new item that was accepted and then isn't there is no difference in a
+  field, so a list of those doesn't hold it, and every run sends it again. Remember a fingerprint of the whole item, as the
+  source has it. Alert once, and try again only when the source changes it.
 - **Leave live values to each side.** A service that tracks an item live (a delivery, say) writes its
   estimates into the same fields a person fills in. Sent on to a target that tracks the item too, they don't
   stick. Where the source keeps the planned value beside the live one, send the planned one. And:
@@ -247,7 +251,9 @@ says what is proven:
   request from a create: it sends back an item the target has already stored, along with whatever
   the target added to it. So a kind only ever created is not proven. Include test data with the
   optional fields left empty, not only filled in: what the target fills in by itself shows only
-  there.
+  there. Do that **for each kind.** The item that was dropped had no time. Another kind of item had been in the target
+  without a time for days, and that said nothing about this one. If a kind can't be proven in that form, send the item as
+  a kind that can. It then shows up as that other kind, so say in its notes what it really is.
 - **Check for undocumented fields again after the first write of each kind.** If you list the fields
   the target holds that its documentation does not mention, that list covers only items the target
   already holds: run before the first write of a new kind, it finds nothing of that kind. Run it again
@@ -302,9 +308,9 @@ re-added, each step re-read with nothing left), then in their first real run, wh
 re-read and a separate check-only run both found complete. The rules for skips, derived values and
 live values came later. With them, ordinary runs have put a wrongly placed address right and left a
 live-tracked item alone, with no alert, and values marked as set by hand have stayed on items that were there already. The token
-has been renewed during a real run once. A run longer than the token's whole life, the mark on a new item,
-skipping a single difference, putting the original text back, and
-a change of plan while an item is tracked are proven by tests only. The failure, recovery and
+has been renewed during a real run once. A run longer than the token's whole life, the mark on a new item, remembering a
+dropped item, an item without a time sent as another kind, skipping a single difference, putting the original text back,
+and a change of plan while an item is tracked are proven by tests only. The failure, recovery and
 stale-run alerts were each proven by an induced failure (the stale-run one under an hours threshold,
 before it moved to counting scheduled runs; the pilot then showed the count raises no false alarm
 across the nightly gaps). The delete hold's mail, and the mails for the first file, for unreadable

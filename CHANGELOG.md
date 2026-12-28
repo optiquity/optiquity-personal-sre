@@ -3,6 +3,12 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-28 — a one-way mirror: an accepted write is not a kept one
+
+`guide/14-automation.md`, *A one-way mirror into another service*, text only: a target can answer *success* and drop the item.
+Remember dropped items, and prove the empty form of a field for each kind. **If you built such a mirror,** check what it
+does with a new item that the target drops.
+
 ## 2026-12-28 — the lock helper's test no longer fails by chance
 
 `skeleton/sessions/tests/test_session_lock.py`: one planted fault put its names in a random order, so now and then it was the
