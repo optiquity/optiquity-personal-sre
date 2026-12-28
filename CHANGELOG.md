@@ -3,6 +3,12 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-28 — the lock helper's test no longer fails by chance
+
+`skeleton/sessions/tests/test_session_lock.py`: one planted fault put its names in a random order, so now and then it was the
+right order and `--mutants` said that the fault had survived. `session-lock` itself hasn't changed. **If you copied the
+test,** copy it again.
+
 ## 2026-12-27 — a form for feedback
 
 `README.md`, *Found a mistake, or a problem?*: a form for anyone who tried the framework, or thought about it. It isn't public

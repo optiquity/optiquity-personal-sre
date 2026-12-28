@@ -550,7 +550,9 @@ MUTANTS = [
      '        print("no locks")\n        sys.exit(0)\n    return git("rev-parse", TRACK).stdout.strip()'),
     ("no time limit", "test_a_host_that_hangs_is_given_up", " env=full,\n                           timeout=TIMEOUT)", " env=full)"),
     ("some of several kept when one is refused", "test_several_are_all_or_none", "        for r in reversed(done):", "        for r in ():"),
-    ("several taken in the order given", "test_several_are_all_or_none", "    return sorted({r.strip()", "    return list({r.strip()"),
+    # dict.fromkeys keeps the order given. A set's order is random from run to run, and now and then it is the sorted one.
+    ("several taken in the order given", "test_several_are_all_or_none",
+     'sorted({r.strip() for r in resource_list.split(",") if r.strip()})', 'list(dict.fromkeys(r.strip() for r in resource_list.split(",") if r.strip()))'),
     ("a process number that belongs to another program", "test_a_process_that_is_gone_is_said", "    return None if began is None else began == m.group(2)", "    return None if began is None else bool(began)"),
     ("a file nobody can read taken for no lock", "test_a_file_nobody_can_read_is_still_a_lock",
      'if n.endswith(".md") and "--" in n}', 'if n.endswith(".md") and "--" in n and parse(show(commit, f"locks/{n}"))}'),
