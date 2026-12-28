@@ -3,6 +3,11 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-27 — a form for feedback
+
+`README.md`, *Found a mistake, or a problem?*: a form for anyone who tried the framework, or thought about it. It isn't public
+and needs no GitHub account.
+
 ## 2026-12-27 — the lock helper is here: `session-lock`
 
 `skeleton/sessions/` described a helper that stops two AI sessions from changing one machine at once, and left you to build

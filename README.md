@@ -351,6 +351,8 @@ scanner be the backstop.
 
 ## Found a mistake, or a problem?
 
+- **You tried it, or thought about it:** say where you got stuck, or what was missing, through the
+  [feedback form](https://optiquity.com/contact/?topic=personal-sre). It isn't public, and you don't need a GitHub account.
 - **Something wrong, unclear or out of date:** [open an
   issue](https://github.com/optiquity/optiquity-personal-sre/issues). Say which page, and what you expected.
 - **A weakness in a starter file, or a private detail that shouldn't be here:** report it privately, as
