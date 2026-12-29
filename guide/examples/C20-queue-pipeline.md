@@ -73,7 +73,8 @@ item is picked up**, and let every later step use the name exactly as it then is
 The fence serialises the pipeline, but a person can move the item out of it mid-job. Once, that
 opened the fence and started a second job beside the first. The guard that closes it tests
 something a person can't move: see
-[14 · Workflows & automation](../14-automation.md), "Serialising a pipeline without lock files".
+[14 · Workflows & automation](../14-automation.md), "Serialising a pipeline without lock files". No guard of that kind stops
+two runs that start at the same instant; that section says how to prevent it.
 
 ### 5. Filing never overwrites
 

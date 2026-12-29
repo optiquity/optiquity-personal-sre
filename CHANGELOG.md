@@ -3,6 +3,12 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-29 — the busy guard doesn't stop two runs that start together
+
+`guide/14-automation.md`, *Serialising a pipeline without lock files*, and `C20`, text only: two runs that check at the same
+instant both see *free*. **If you use the guard,** find out whether your scheduler can start two late runs together, and test
+two runs started at once.
+
 ## 2026-12-28 — a one-way mirror: an accepted write is not a kept one
 
 `guide/14-automation.md`, *A one-way mirror into another service*, text only: a target can answer *success* and drop the item.

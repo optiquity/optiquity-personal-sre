@@ -138,6 +138,16 @@ beside the first. Test something a person can't move instead:
 - **Fail closed.** If the guard can't tell, it reports busy.
 - **An item stranded in the fence keeps it shut.** That is correct, and it needs a human, so say
   so in the alert.
+- ⚠ **Two runs that check at the same instant both see *free*.** The guard looks, and a later step moves the item into the
+  fence, so two runs that start together both pass. A scheduler can start two by itself: with a timer every 30 seconds, n8n
+  started two late runs, at once or seconds apart, after each stop of about 40 seconds. The guard can't close this gap:
+  - **Where one script both checks and moves,** let it hold a kernel lock (`flock`) from the check until the move is done.
+    In a test of the program below, two runs started together both passed every time without the lock, and never with it.
+    Keep the lock's file on a local disk: on a network share a lock may not hold.
+  - **Where a workflow tool keeps the two steps apart,** let its scheduler drop late runs, with a limit shorter than the
+    timer's interval. In n8n that is `N8N_SCHEDULER_MISFIRE_GRACE`: 60 seconds by default, and 20 worked for a 30-second
+    timer. This removes one cause, not the gap. It also applies to every workflow there, and a run later than the limit is
+    skipped: harmless for a poll, but a daily job can lose its day.
 - **Detect a failed guard afterwards:** flag two runs of one workflow whose **guarded steps**
   overlapped in time. Judge it on the worker step's own start and end, not the whole run: a run's
   bookkeeping after the worker (moving files, logging) can overlap the next run's start without the
@@ -180,11 +190,15 @@ that a NAS adds by itself, such as `@eaDir`, keeps the fence shut; leave such na
 
 Seven cases to test it with: nothing going on; a hidden file in the fence; an item in the fence; the item moved away
 while its worker still runs; another pipeline's worker; a fence folder that is missing; and an idle pipeline checked
-from a shell inside a shell.
+from a shell inside a shell. Then one for the whole pipeline: two runs started at the same instant with one item waiting,
+which must be taken once.
 
 ⚠ *The source fleet's version has been in place for three months, in front of five workflows. The case it was built
-for, a person moving an item away in the middle of a real job, has been tested only with stand-ins.* The pipeline
-around it is [C20 · A queue pipeline](examples/C20-queue-pipeline.md).
+for, a person moving an item away in the middle of a real job, has been tested only with stand-ins. The double start was
+found in a rehearsal, where every workflow that was run took its item twice. It has not been seen in real use, but the run
+history kept there covers less than a day. In empty test containers, all three stops gave a double start with the
+default limit, and none of three did with the limit at 20 seconds.* The pipeline around it is
+[C20 · A queue pipeline](examples/C20-queue-pipeline.md).
 
 ### A one-way mirror into another service
 
