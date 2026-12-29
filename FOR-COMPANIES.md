@@ -1,7 +1,7 @@
 # For companies
 
 **The short answer:** this framework comes from one person running their own machines with an AI assistant. A company can use
-its ideas today. It is not ready to be used by a team as it stands, and it has not been tried in one.
+its ideas today. It is not ready to be used by a team as it stands.
 
 This page says what carries over, what is missing, and how you could try it safely.
 
@@ -47,7 +47,7 @@ that one person. Most of what is missing follows from this.
 
 ## A safe way to try it
 
-*This is advice. It has not been done in a company.*
+*This is advice.*
 
 1. **One person, one machine that doesn't matter much, a few days.** No customer data on it.
 2. Start with the *cautious* preset ([10 · Permissions](guide/10-permissions.md)). It asks before nearly every change. It reads
