@@ -1,0 +1,28 @@
+name: I tried it
+description: Say how it went, however far you got. Only the first box is required.
+title: "I tried it: "
+body:
+  - type: textarea
+    id: how
+    attributes:
+      label: How did it go?
+      description: >-
+        What you tried, what worked, where you got stuck, what was missing. A sentence is fine. This page is public, so
+        leave out names, addresses, passwords and keys.
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer and system
+      placeholder: "for example: MacBook, macOS 27 · PC, Windows 11 with WSL · Ubuntu 26.04 · company laptop"
+  - type: input
+    id: ai
+    attributes:
+      label: AI tool and subscription
+      placeholder: "for example: Claude Code with Claude Max · Codex with ChatGPT Plus · Antigravity with Google AI Pro"
+  - type: input
+    id: model
+    attributes:
+      label: Model and effort level
+      placeholder: "for example: Opus, high"

@@ -50,6 +50,11 @@ start**; the model scales to many nodes without changing shape.
 **Reading this for a company?** [`FOR-COMPANIES.md`](FOR-COMPANIES.md) says what carries over, and what a team would
 have to add.
 
+**Which computer, and which AI?** Try it on a Mac, Linux or Windows; Mac and Linux have more support than Windows. It was
+built with Claude Code, and works best with a Claude Max or Ultra plan and an Opus model. Any paid Claude plan, ChatGPT with
+Codex, or Gemini with Antigravity is worth trying too; [chapter 12](guide/12-agents-skills.md) says what differs. However you
+try it, [say how it went](https://github.com/optiquity/optiquity-personal-sre/issues/new?template=tried-it.yml).
+
 ## See it work
 
 Three things to try on a Mac or a Linux computer, from a copy of this repo. They need git and Python 3. The first two
@@ -351,8 +356,10 @@ scanner be the backstop.
 
 ## Found a mistake, or a problem?
 
-- **You tried it, or thought about it:** say where you got stuck, or what was missing, through the
-  [feedback form](https://optiquity.com/contact/?topic=personal-sre). It isn't public, and you don't need a GitHub account.
+- **You tried it, or thought about it:** [say how it went](https://github.com/optiquity/optiquity-personal-sre/issues/new?template=tried-it.yml),
+  however far you got. Please mention your computer and system, AI tool, subscription, model and effort level. For something
+  short or private, use the [form on the website](https://optiquity.com/contact/?topic=personal-sre): it isn't public, and you
+  don't need a GitHub account.
 - **Something wrong, unclear or out of date:** [open an
   issue](https://github.com/optiquity/optiquity-personal-sre/issues). Say which page, and what you expected.
 - **A weakness in a starter file, or a private detail that shouldn't be here:** report it privately, as

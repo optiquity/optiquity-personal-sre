@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Something short or private
+    url: https://optiquity.com/contact/?topic=personal-sre
+    about: Write through the website. It isn't public, and you don't need a GitHub account.
+  - name: A weakness, or a private detail that shouldn't be here
+    url: https://github.com/optiquity/optiquity-personal-sre/security/advisories/new
+    about: Only the maintainer can read this one.

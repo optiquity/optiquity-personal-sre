@@ -3,6 +3,11 @@
 What changed in this framework, newest first — so an adopter can tell what to re-check in their own
 repo. One entry per published phase of work. (Started 2026-09-23; earlier history is in `git log`.)
 
+## 2026-12-29 — which computer and which AI, and a place to say how it went
+
+`README.md`: which systems have the most support, and which AI tools and subscriptions to use. New: an *I tried it* form in this
+repo's issues. Only its first box is required.
+
 ## 2026-12-29 — the busy guard doesn't stop two runs that start together
 
 `guide/14-automation.md`, *Serialising a pipeline without lock files*, and `C20`, text only: two runs that check at the same
